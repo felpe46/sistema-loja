@@ -1,0 +1,13 @@
+{
+  "name": "comanda-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "\"$npm_node_execpath\" server.mjs",
+    "test": "\"$npm_node_execpath\" --test test/*.test.mjs"
+  }
+}
