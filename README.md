@@ -1,56 +1,127 @@
 # Comanda · Frente de loja
 
-Sistema de atendimento em português para a rede local da loja. O servidor roda em Linux com Node.js 24 ou superior e usa o SQLite incluído no Node. Os arquivos da interface e a imagem também ficam no computador da loja.
+Sistema em português para pedidos, cardápio, pagamentos divididos, estoque e fechamento. Interface em **React + TypeScript + Vite**, com React Router, Context API e useReducer. API em Node.js 24 ou superior, com SQLite persistente no computador Linux.
 
-## Primeiro acesso
+## Executar no VS Code
 
-1. No computador Linux, abra **http://localhost:3180** e crie a conta administrativa. A configuração inicial só pode ser concluída pelo endereço local nesse computador.
-2. Em **Cardápio**, cadastre cada produto com nome, categoria e preço. Em **Equipe**, crie um usuário individual para cada funcionário.
-3. Conecte os celulares à mesma rede da equipe. Abra o endereço IPv4 do computador com a porta 3180. Por exemplo, para o IP 192.168.1.116, use **http://192.168.1.116:3180**. O endereço pode mudar conforme o roteador. No Linux, consulte-o com `ip -brief address`.
+```sh
+npm install
+npm run dev
+```
 
-O servidor atende clientes da mesma sub-rede IPv4 privada e exige login. Para manter visitantes fora da rede da equipe, use o isolamento de convidados no roteador. O computador deve permanecer ligado e acordado durante o atendimento.
+Abra **http://localhost:3181**. O Vite recarrega a interface. A API ocupa a porta 3182. Ctrl+C encerra os dois processos. Para alterações do back-end, encerre e execute novamente.
 
-## Atendimento
+O desenvolvimento usa os cadastros existentes em `dados/comanda.sqlite`, conforme a decisão de manter o projeto e o banco atuais. Testes automatizados usam diretórios temporários.
 
-- Abra um pedido pelo nome do cliente, escolha os produtos e confirme. A busca sugere pedidos existentes e permite abrir pedidos distintos para pessoas com o mesmo nome.
-- Qualquer funcionário pode acrescentar itens e receber parcelas. O pedido conserva o criador e cada pagamento conserva o funcionário que o registrou.
-- Em **Registrar pagamento**, selecione Dinheiro, Pix ou Cartão e informe quanto foi efetivamente recebido. O registro é manual. O saldo chega a zero no último pagamento.
-- Antes do primeiro pagamento, a equipe pode retirar itens. Depois, cabe ao administrador registrar a redução e o motivo. Para devolver um pagamento, abra o pedido e use **Estornar**. O estorno entra como saída no movimento atual, pela forma de pagamento original.
-- Retirar o último item de um pedido com valor líquido recebido igual a zero cancela o pedido. Os registros de alterações ficam no banco.
+## Produção local
 
-## Movimento e relatórios
+```sh
+npm install
+npm run build
+npm start
+```
 
-Em **Relatórios**, escolha o dia ou o mês. **Recebimentos** mostra as parcelas e os estornos por dia de movimento. **Pedidos finalizados** usa o movimento em que a conta foi quitada.
-
-O movimento muda à 1h no fuso America/Maceio. O administrador também pode usar **Finalizar dia** após conferir os valores. Movimentos fechados manualmente permanecem encerrados. Pedidos em aberto seguem para o próximo movimento. Ao reiniciar, o servidor fecha o movimento vencido com o horário de corte correto antes de registrar novas operações.
-
-## Serviço local
-
-Para instalar ou ativar em um computador com systemd e Node.js 24 ou superior, execute na pasta do projeto:
+Abra **http://localhost:3180**. Depois do build, para iniciar automaticamente com a sessão Linux:
 
 ```sh
 python3 scripts/instalar-servico.py
+systemctl --user status comanda-loja.service
 ```
 
-O serviço inicia ao entrar na sessão do usuário Linux. Para verificar o estado e os registros:
+No primeiro acesso, crie a conta administrativa pelo localhost. Cadastre funcionários em **Equipe**. Os celulares devem estar na rede da equipe e acessar `http://IP-DO-LINUX:3180`. Consulte o IP com `ip -brief address`. O computador deve permanecer ligado e sem suspensão.
+
+Após alterações, execute `npm run build` e `systemctl --user restart comanda-loja.service`.
+
+## Arquitetura
+
+| Caminho | Responsabilidade |
+| --- | --- |
+| src/app | Rotas, layout e proteção de acesso |
+| src/features | Componentes por funcionalidade |
+| src/domain | Interfaces TypeScript e valores |
+| src/services | Comunicação HTTP e idempotência |
+| src/shared | Componentes e hook de consulta |
+| backend/domain | Validações e dia de movimento |
+| backend/application | Casos de uso de sessão, pedidos, produtos, estoque e fechamento |
+| backend/infrastructure | SQLite, migrações, repositórios e senhas |
+| backend/http | Recursos HTTP |
+| store.mjs | Composição das dependências e compatibilidade |
+| server.mjs | HTTP/HTTPS, rede local, build e backups |
+
+Casos de uso recebem repositórios como dependências e executam sem importar SQLite. Consultas ficam nos repositórios. Componentes React usam serviços tipados. O hook `useResource` controla carregamento, erros, cancelamento e atualização. A sessão usa Context API e reducer com ações tipadas.
+
+O contrato, os exemplos, os formatos, as permissões e os erros estão em [docs/API.md](docs/API.md).
+
+## Atendimento
+
+- Cada funcionário tem sua conta. Pedidos registram o criador, e parcelas registram quem recebeu.
+- Pedidos são encontrados pelo nome. Nomes iguais podem identificar pedidos separados.
+- Busca e categorias localizam produtos. Quantidade e observação são informadas antes da inclusão.
+- Observações diferentes geram itens separados.
+- A equipe pode editar e retirar itens dos pedidos abertos. Reduções após pagamento exigem motivo. Um total abaixo do recebido exige estorno prévio.
+- Registre cada parcela em Dinheiro, Pix ou Cartão. O saldo zero finaliza o pedido.
+- O administrador acessa relatórios, produtos, equipe, estoque, fechamento e exclusão.
+- Exclusão exige confirmação e motivo, estorna o restante recebido no movimento atual e devolve as unidades baixadas.
+- Remover produto preserva nome e preço nos pedidos anteriores.
+
+## Estoque
+
+Os produtos existentes começam com controle **desativado**. Nenhum saldo foi presumido.
+
+1. Em **Estoque**, use **Configurar**, ative o controle e informe saldo contado, mínimo e motivo.
+2. Use **Entrada / saída** para compras, perdas e retiradas. Uma saída acima do saldo é bloqueada.
+3. Inclusões em pedidos baixam automaticamente o estoque, mesmo antes do pagamento.
+4. Edições ajustam a diferença. Retiradas e exclusões retornam apenas unidades efetivamente baixadas.
+5. **Estoque baixo** filtra produtos controlados com saldo menor ou igual ao mínimo.
+
+Pedidos anteriores à ativação conservam os dados. Retirar esses itens não devolve unidades nunca baixadas. O histórico informa produto, quantidade, pedido, usuário, horário e motivo.
+
+## Movimento e relatórios
+
+O corte é à 1h no fuso `America/Maceio`. O administrador pode fechar antes. Fechamentos manuais são preservados e pedidos com saldo seguem abertos. Após desligamento, o corte vencido é aplicado antes de novas operações.
+
+Filtros por dia e mês mostram parcelas e estornos no movimento de cada operação. Pedidos finalizados usam o movimento em que o saldo foi quitado.
+
+## Qualidade
 
 ```sh
-systemctl --user status comanda-loja.service
-journalctl --user -u comanda-loja.service -n 50
+npm run lint
+npm test
+npm run build
 ```
 
-Para executar em primeiro plano durante desenvolvimento, use `npm start`. Enquanto o serviço estiver ativo, escolha outra porta e um diretório de dados separado para desenvolvimento. Os testes de regras do caixa usam diretórios temporários e rodam com `npm test`.
+ESLint verifica TypeScript e hooks. Vitest e React Testing Library cobrem validação, interação e sucesso/erro da API simulada. Testes do servidor cobrem permissões, concorrência de pagamentos e estoque, estornos, fechamento e repetição de requisições. O build verifica tipos antes de compilar.
 
-## Banco, backup e recuperação
+## Publicação e apresentação
 
-O banco persistente fica em `dados/comanda.sqlite`, com WAL, chaves estrangeiras e gravações transacionais. Depois de criar a conta administrativa, o servidor gera cópias consistentes enquanto está ligado, uma por hora, em `dados/backups/`. Os nomes das cópias usam UTC. São mantidas as 24 cópias horárias mais recentes e uma por dia até completar 30 dias disponíveis.
+O usuário fará a publicação na Vercel. Esta versão executa a API com SQLite em disco no Linux. O build do front-end fica em `dist`.
 
-No momento, os backups ficam no mesmo disco do banco. Quando houver um segundo dispositivo, monte-o em um caminho fixo e crie uma pasta privada de backup nele. Defina o caminho em `~/.config/comanda-loja.env`, por exemplo:
+Hospedar o sistema completo na Vercel requer adaptar a API e usar um banco persistente hospedado. O arquivo SQLite local das Vercel Functions não oferece persistência. Publicar somente o build não disponibiliza a API. React Router também requer fallback para `index.html`, preservando os caminhos da API.
+
+A API pode atender HTTPS direto no Linux com `COMANDA_TLS_KEY` e `COMANDA_TLS_CERT` apontando para certificados válidos fora do repositório. Acesso por domínio externo é habilitado explicitamente com `COMANDA_PUBLIC_HOST`. A configuração padrão restringe à rede local.
+
+Referências oficiais: [Vite na Vercel](https://vercel.com/docs/frameworks/frontend/vite) e [persistência das Functions](https://vercel.com/docs/functions/runtimes#file-system-support).
+
+Na apresentação, use dados fictícios e demonstre login, CRUD de produtos, pedidos com observação, edição, pagamento dividido, estoque e bloqueio de saldo, relatórios e exclusão com estorno. Explique componentes, tipos, rotas, Context API, reducer, hook e testes.
+
+Divisão de responsabilidades e nomes dos integrantes devem refletir contribuições reais. A aceitação do tema e da API como integração entre disciplinas depende do professor.
+
+## Banco e backups
+
+O banco fica em `dados/comanda.sqlite`, com WAL, chaves estrangeiras e transações. Migrações preservam os registros. Há cópias anteriores às migrações em `dados/backups`.
+
+Depois da primeira conta, o servidor gera cópias consistentes por hora. Mantém as últimas 24 horárias e uma por dia até completar 30 dias disponíveis. Nomes automáticos usam UTC. Cópias manuais de migração têm nomes próprios.
+
+Destino adicional em `~/.config/comanda-loja.env`:
 
 ```ini
 COMANDA_BACKUP_DIR="/media/loja/backup/comanda"
 ```
 
-Reinicie com `systemctl --user restart comanda-loja.service`. O diretório externo deve existir e permitir gravação pelo usuário do serviço. Quando o destino fica indisponível, o servidor mantém a cópia local e registra o problema no journal.
+O diretório deve existir, estar montado e permitir escrita pelo usuário do serviço. Reinicie o serviço após configurar. Até haver outro dispositivo, os backups ficam no mesmo disco.
 
-Para recuperar uma cópia, pare o serviço, preserve o diretório de dados atual inteiro em outro caminho e recrie o diretório `dados` com acesso exclusivo ao usuário do serviço. Copie o backup escolhido para `dados/comanda.sqlite` no diretório recém-criado, com permissão 600. Inicie o serviço e confira o último movimento restaurado.
+Para restaurar, pare o serviço, preserve todo o diretório de dados e recrie `dados` com acesso exclusivo ao usuário. Copie o backup para `dados/comanda.sqlite` com permissão 600. Inicie o serviço e confira o movimento restaurado.
+
+```sh
+journalctl --user -u comanda-loja.service -n 50
+```

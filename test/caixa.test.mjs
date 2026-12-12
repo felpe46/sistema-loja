@@ -86,7 +86,7 @@ test('correções, estorno parcial com motivo e proteção do valor pago', (t) =
     line = f.s.detail(id, f.admin).lines[0].id;
   f.pay(f.employee, id, 2000, 3000, 'Cartão');
   const reduce = { id, version: 1, line, qty: 2, reason: 'Item devolvido' };
-  assert.throws(() => f.act(f.employee, 'reduce', reduce), /exclusivo/);
+  assert.throws(() => f.act(f.employee, 'reduce', reduce), /Estorne primeiro/);
   assert.throws(() => f.act(f.admin, 'reduce', reduce), /Estorne primeiro/);
   assert.throws(() => f.act(f.admin, 'refund', { id, payment: 1, amount: 1000, reason: '' }), /motivo/);
   f.act(f.admin, 'refund', { id, payment: 1, amount: 1000, reason: 'Devolução' });
@@ -130,4 +130,232 @@ test('fechamento manual exige valores atuais e não fecha novamente à 1h', (t) 
   assert.equal(f.s.tick(), '2026-04-01');
   assert.equal(f.s.report(f.admin, '2026-03').days[0].mode, 'manual');
   assert.equal(f.s.report(f.admin, '2026-04').days[0].closed, null);
+});
+
+test('observações distintas separam itens e funcionário edita quantidade e observação', (t) => {
+  const f = fixture(t);
+  const id = f.act(f.employee, 'open', {
+    customer: 'Ana',
+    items: [
+      { product: 1, price: 1000, qty: 1, notes: 'Sem açúcar' },
+      { product: 1, price: 1000, qty: 2, notes: 'Com gelo' },
+    ],
+  }).id;
+  let o = f.s.detail(id, f.employee);
+  assert.deepEqual(
+    o.lines.map((l) => [l.qty, l.notes]),
+    [
+      [1, 'Sem açúcar'],
+      [2, 'Com gelo'],
+    ],
+  );
+  assert.throws(
+    () =>
+      f.act(f.employee, 'editLine', {
+        id,
+        version: 0,
+        line: o.lines[0].id,
+        qty: 1,
+        notes: 'x'.repeat(501),
+      }),
+    /500/,
+  );
+  f.act(f.employee, 'editLine', { id, version: 0, line: o.lines[0].id, qty: 2, notes: 'Com gelo' });
+  o = f.s.detail(id, f.employee);
+  assert.equal(o.lines.length, 1);
+  assert.deepEqual([o.total, o.lines[0].qty, o.lines[0].notes], [4000, 4, 'Com gelo']);
+  assert.equal(o.changes[0].user_id, f.employee.id);
+  assert.throws(
+    () => f.act(f.employee, 'editLine', { id, version: 0, line: o.lines[0].id, qty: 1, notes: '' }),
+    /pedido mudou/,
+  );
+  f.pay(f.employee, id, 1000, 4000);
+  o = f.s.detail(id, f.employee);
+  f.act(f.employee, 'editLine', {
+    id,
+    version: o.version,
+    line: o.lines[0].id,
+    qty: 2,
+    notes: 'Pouco gelo',
+    reason: 'Cliente corrigiu',
+  });
+  o = f.s.detail(id, f.employee);
+  assert.deepEqual([o.total, o.paid, o.balance], [2000, 1000, 1000]);
+  assert.throws(
+    () =>
+      f.act(f.employee, 'reduce', {
+        id,
+        version: o.version,
+        line: o.lines[0].id,
+        qty: 2,
+        reason: 'Cancelado',
+      }),
+    /Estorne primeiro/,
+  );
+  f.act(f.employee, 'reduce', {
+    id,
+    version: o.version,
+    line: o.lines[0].id,
+    qty: 1,
+    reason: 'Item devolvido',
+  });
+  assert.equal(f.s.detail(id, f.employee).status, 'closed');
+});
+
+test('exclusão administrativa estorna apenas o restante e preserva fechamento anterior', (t) => {
+  const f = fixture(t),
+    id = f.open();
+  f.pay(f.employee, id, 1000, 3000, 'Pix');
+  f.pay(f.employee, id, 2000, 2000, 'Cartão');
+  f.act(f.admin, 'refund', { id, payment: 1, amount: 500, reason: 'Devolução parcial' });
+  const o = f.s.detail(id, f.admin);
+  assert.throws(
+    () => f.act(f.employee, 'deleteOrder', { id, version: o.version, reason: 'Erro' }),
+    /exclusivo/,
+  );
+  assert.throws(
+    () => f.act(f.employee, 'editOrder', { id, version: o.version, customer: 'Outra pessoa' }),
+    /exclusivo/,
+  );
+  f.set('2026-04-01T10:00:00-03:00');
+  const key = randomUUID();
+  f.act(
+    f.admin,
+    'deleteOrder',
+    { id, version: o.version, reason: 'Pedido lançado incorretamente' },
+    key,
+  );
+  f.act(
+    f.admin,
+    'deleteOrder',
+    { id, version: o.version, reason: 'Pedido lançado incorretamente' },
+    key,
+  );
+  const deleted = f.s.detail(id, f.admin);
+  assert.equal(deleted.status, 'deleted');
+  assert.equal(deleted.paid, 0);
+  assert.deepEqual(
+    deleted.payments.filter((p) => p.at === f.now()).map((p) => [p.method, p.amount]),
+    [
+      ['Pix', -500],
+      ['Cartão', -2000],
+    ],
+  );
+  assert.equal(deleted.changes[0].reason, 'Pedido lançado incorretamente');
+  assert.equal(f.s.state(f.employee).orders.length, 0);
+  assert.equal(f.s.report(f.admin, '2026-03-31').days[0].total, 2500);
+  assert.equal(f.s.report(f.admin, '2026-04-01').days[0].total, -2500);
+  assert.throws(
+    () => f.act(f.admin, 'editOrder', { id, version: deleted.version, customer: 'Ana' }),
+    /encerrado/,
+  );
+});
+
+test('edição administrativa de pedido quitado mantém data e reabre saldo quando necessário', (t) => {
+  const f = fixture(t),
+    id = f.open();
+  f.pay(f.employee, id, 3000, 3000);
+  f.set('2026-04-01T10:00:00-03:00');
+  let o = f.s.detail(id, f.admin);
+  f.act(f.admin, 'editOrder', { id, version: o.version, customer: 'Ana corrigida' });
+  o = f.s.detail(id, f.admin);
+  assert.equal(o.customer, 'Ana corrigida');
+  assert.equal(o.finish_day, '2026-03-31');
+  assert.throws(
+    () =>
+      f.act(f.employee, 'editLine', {
+        id,
+        version: o.version,
+        line: o.lines[0].id,
+        qty: 4,
+        notes: 'Com gelo',
+      }),
+    /encerrado/,
+  );
+  f.act(f.admin, 'editLine', { id, version: o.version, line: o.lines[0].id, qty: 4, notes: 'Com gelo' });
+  o = f.s.detail(id, f.admin);
+  assert.equal(o.status, 'open');
+  assert.equal(o.balance, 1000);
+});
+
+test('estoque integra inclusões, edições, retiradas e exclusão com repetição segura', (t) => {
+  const f = fixture(t),
+    key = randomUUID();
+  const config = {
+    id: 1,
+    enabled: true,
+    balance: 10,
+    minimum: 3,
+    version: 0,
+    reason: 'Contagem inicial',
+  };
+  f.act(f.admin, 'stockConfig', config, key);
+  f.act(f.admin, 'stockConfig', config, key);
+  const id = f.open();
+  assert.equal(f.s.stock(f.admin).products[0].stock, 7);
+  f.act(f.employee, 'add', { id, items: [{ product: 1, price: 1000, qty: 2 }] });
+  let o = f.s.detail(id, f.employee);
+  f.act(f.employee, 'editLine', {
+    id,
+    version: o.version,
+    line: o.lines[0].id,
+    qty: 2,
+    notes: 'Com gelo',
+  });
+  o = f.s.detail(id, f.employee);
+  assert.equal(f.s.stock(f.admin).products[0].stock, 8);
+  f.act(f.employee, 'reduce', { id, version: o.version, line: o.lines[0].id, qty: 1 });
+  o = f.s.detail(id, f.admin);
+  const deletion = randomUUID(),
+    data = { id, version: o.version, reason: 'Cliente cancelou' };
+  f.act(f.admin, 'deleteOrder', data, deletion);
+  f.act(f.admin, 'deleteOrder', data, deletion);
+  assert.equal(f.s.stock(f.admin).products[0].stock, 10);
+  assert.throws(
+    () => f.act(f.admin, 'stockMove', { id: 1, direction: 'out', qty: 11, reason: 'Perda' }),
+    /Estoque insuficiente/,
+  );
+  assert.throws(
+    () => f.act(f.employee, 'stockMove', { id: 1, direction: 'in', qty: 1, reason: 'Compra' }),
+    /exclusivo/,
+  );
+  assert.throws(() => f.s.stock(f.employee), /exclusivo/);
+});
+
+test('falta de estoque reverte todo o pedido e seu histórico de movimentação', (t) => {
+  const f = fixture(t);
+  f.act(f.admin, 'stockConfig', {
+    id: 1,
+    enabled: true,
+    balance: 2,
+    minimum: 1,
+    version: 0,
+    reason: 'Contagem',
+  });
+  assert.throws(() => f.open(), /Estoque insuficiente/);
+  assert.equal(f.s.state(f.admin).orders.length, 0);
+  assert.equal(f.s.stock(f.admin).products[0].stock, 2);
+  assert.equal(f.s.stock(f.admin).movements.length, 1);
+});
+
+test('pedidos anteriores ao controle não devolvem unidades nunca baixadas', (t) => {
+  const f = fixture(t),
+    id = f.open();
+  f.act(f.admin, 'stockConfig', {
+    id: 1,
+    enabled: true,
+    balance: 10,
+    minimum: 2,
+    version: 0,
+    reason: 'Contagem',
+  });
+  let o = f.s.detail(id, f.employee);
+  f.act(f.employee, 'reduce', { id, version: o.version, line: o.lines[0].id, qty: 1 });
+  assert.equal(f.s.stock(f.admin).products[0].stock, 10);
+  f.act(f.employee, 'add', { id, items: [{ product: 1, price: 1000, qty: 1 }] });
+  assert.equal(f.s.stock(f.admin).products[0].stock, 9);
+  o = f.s.detail(id, f.admin);
+  f.act(f.admin, 'removeProduct', { id: 1 });
+  f.act(f.admin, 'deleteOrder', { id, version: o.version, reason: 'Cancelamento' });
+  assert.equal(f.s.db.prepare('SELECT stock FROM products WHERE id=1').get().stock, 10);
 });

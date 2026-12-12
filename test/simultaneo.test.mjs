@@ -83,3 +83,67 @@ test(
     assert.equal(end.status, 'closed');
   },
 );
+
+test(
+  'última unidade é vendida uma vez por requisições REST concorrentes',
+  { timeout: 15000 },
+  async (t) => {
+    const data = await mkdtemp(path.join(tmpdir(), 'comanda-stock-http-'));
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
+      env: {
+        ...process.env,
+        COMANDA_HOST: '127.0.0.1',
+        COMANDA_DATA: data,
+        COMANDA_BACKUP_DIR: '',
+        PORT: '0',
+      },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    t.after(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        const ended = once(child, 'exit');
+        child.kill();
+        await ended;
+      }
+      await rm(data, { recursive: true, force: true });
+    });
+    const [ready] = await once(child.stdout, 'data'),
+      url = 'http://127.0.0.1:' + String(ready).match(/porta (\d+)/)[1] + '/api';
+    const setup = await fetch(url + '/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Admin', login: 'admin', password: 'teste-estoque-123' }),
+    });
+    const cookie = setup.headers.get('set-cookie').split(';')[0];
+    const send = (path, method, payload, key = randomUUID()) =>
+      fetch(url + path, {
+        method,
+        headers: { cookie, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify(payload),
+      });
+    await send('/products', 'POST', { name: 'Suco', category: 'Bebidas', price: 1000 });
+    await send('/inventory/1', 'PATCH', {
+      enabled: true,
+      balance: 1,
+      minimum: 0,
+      version: 0,
+      reason: 'Contagem',
+    });
+    const body = { customer: 'Ana', items: [{ product: 1, price: 1000, qty: 1, notes: 'Sem gelo' }] };
+    const results = await Promise.all([
+      send('/orders', 'POST', body),
+      send('/orders', 'POST', { ...body, customer: 'João' }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    const state = await (await fetch(url + '/state', { headers: { cookie } })).json();
+    assert.equal(state.products[0].stock, 0);
+    assert.equal(state.orders.length, 1);
+    const order = state.orders[0];
+    const key = randomUUID(),
+      remove = { version: order.version, reason: 'Cliente desistiu' };
+    await send('/orders/' + order.id, 'DELETE', remove, key);
+    await send('/orders/' + order.id, 'DELETE', remove, key);
+    const inventory = await (await fetch(url + '/inventory', { headers: { cookie } })).json();
+    assert.equal(inventory.products[0].stock, 1);
+  },
+);
