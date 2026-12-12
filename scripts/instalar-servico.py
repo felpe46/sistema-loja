@@ -10,6 +10,8 @@ if not node:
     raise SystemExit("Instale Node.js 24 ou superior e tente novamente.")
 if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"], text=True)) < 24:
     raise SystemExit("O Comanda precisa do Node.js 24 ou superior.")
+if not (project / "dist" / "index.html").exists():
+    raise SystemExit("Execute npm install e npm run build antes de instalar o serviço.")
 unit = Path.home() / ".config/systemd/user/comanda-loja.service"
 unit.parent.mkdir(parents=True, exist_ok=True)
 

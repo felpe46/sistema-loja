@@ -1,0 +1,54 @@
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch('/api' + path, {
+      ...options,
+      credentials: 'same-origin',
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new ApiError('Sem conexão com o servidor. Confira a rede e tente novamente.', 0);
+  }
+  const body = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && path != '/login') window.dispatchEvent(new Event('session-expired'));
+    throw new ApiError(body.error || 'Não foi possível concluir a operação.', response.status);
+  }
+  return body as T;
+}
+const pendingKeys = new Map<string, string>();
+export async function mutate<T>(method: string, path: string, data: unknown): Promise<T> {
+  const signature = JSON.stringify([method, path, data]);
+  let key = pendingKeys.get(signature);
+  if (!key) {
+    key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, '0'),
+    ).join('');
+    pendingKeys.set(signature, key);
+  }
+  try {
+    const result = await request<T>(path, {
+      method,
+      headers: { 'Idempotency-Key': key },
+      body: JSON.stringify(data),
+    });
+    pendingKeys.delete(signature);
+    return result;
+  } catch (error) {
+    if (error instanceof ApiError && error.status > 0 && error.status < 500)
+      pendingKeys.delete(signature);
+    throw error;
+  }
+}
+export function clearMutationKeys() {
+  pendingKeys.clear();
+}

@@ -1,4 +1,6 @@
+import { resourceRoutes } from './backend/http/resource-routes.mjs';
 import http from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,16 +18,24 @@ const store = openStore(path.join(data, 'comanda.sqlite'));
 const port = Number(process.env.PORT || 3180);
 const bind = process.env.COMANDA_HOST || '0.0.0.0';
 const cookie = 'comanda_session';
-const assets = new Map(
-  Object.entries({
-    '/': ['index.html', 'text/html; charset=utf-8'],
-    '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-    '/style.css': ['style.css', 'text/css; charset=utf-8'],
-    '/balcao.webp': ['balcao.webp', 'image/webp'],
-    '/chevron.svg': ['chevron.svg', 'image/svg+xml'],
-    '/marca.svg': ['marca.svg', 'image/svg+xml'],
-  }).map(([url, [name, type]]) => [url, { bytes: readFileSync(path.join(root, 'public', name)), type }]),
-);
+const webRoot = path.join(root, 'dist');
+function staticFile(pathname) {
+  const file = path.resolve(webRoot, '.' + pathname);
+  if (!file.startsWith(webRoot + path.sep)) return null;
+  if (!existsSync(file)) return null;
+  const extension = path.extname(file);
+  const types = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.woff2': 'font/woff2',
+  };
+  if (!types[extension]) return null;
+  return { bytes: readFileSync(file), type: types[extension] };
+}
 const localAddress = (ip) => ip === '127.0.0.1' || ip === '::1';
 const ipv4Number = (ip) => ip.split('.').reduce((n, b) => ((n << 8) | Number(b)) >>> 0, 0);
 function networkAllowed(req) {
@@ -47,9 +57,12 @@ function networkAllowed(req) {
   const directlyConnected = nets.some(
     (n) => (ipv4Number(ip) & ipv4Number(n.netmask)) === (ipv4Number(n.address) & ipv4Number(n.netmask)),
   );
+  const publicAccess =
+    process.env.COMANDA_PUBLIC_HOST &&
+    host === process.env.COMANDA_PUBLIC_HOST.toLowerCase() &&
+    req.socket.encrypted;
   return (
-    names.includes(host) &&
-    (localAddress(ip) || directlyConnected) &&
+    (publicAccess || (names.includes(host) && (localAddress(ip) || directlyConnected))) &&
     !req.headers.forwarded &&
     !req.headers['x-forwarded-for']
   );
@@ -63,7 +76,9 @@ async function body(req) {
   if (req.headers.origin)
     check(
       req.headers.origin === 'http://' + req.headers.host ||
-        req.headers.origin === 'https://' + req.headers.host,
+        req.headers.origin === 'https://' + req.headers.host ||
+        (process.env.COMANDA_DEV === '1' &&
+          ['http://localhost:3181', 'http://127.0.0.1:3181'].includes(req.headers.origin)),
       'Origem inválida.',
       403,
     );
@@ -100,7 +115,7 @@ function loginAttempt(ip, fn) {
     throw e;
   }
 }
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
@@ -115,8 +130,11 @@ const server = http.createServer(async (req, res) => {
   try {
     check(networkAllowed(req), 'Acesso disponível apenas na rede da loja.', 403);
     const url = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET' && assets.has(url.pathname)) {
-      const a = assets.get(url.pathname);
+    if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const a =
+        staticFile(url.pathname === '/' ? '/index.html' : url.pathname) ||
+        (!path.extname(url.pathname) ? staticFile('/index.html') : null);
+      check(a, 'Interface indisponível. Execute npm run build.', 404);
       res.writeHead(200, { 'Content-Type': a.type });
       res.end(a.bytes);
       return;
@@ -140,11 +158,16 @@ const server = http.createServer(async (req, res) => {
       } else user = loginAttempt(req.socket.remoteAddress, () => store.login(d));
       res.setHeader(
         'Set-Cookie',
-        cookie + '=' + store.issue(user.id) + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=57600',
+        cookie +
+          '=' +
+          store.issue(user.id) +
+          '; Path=/; HttpOnly; SameSite=Strict; Max-Age=57600' +
+          (req.socket.encrypted ? '; Secure' : ''),
       );
       return json(200, { user });
     }
     check(u, 'Entre para continuar.', 401);
+    if (await resourceRoutes({ req, url, user: u, store, body, json })) return;
     if (req.method === 'GET' && url.pathname === '/api/state') return json(200, store.state(u));
     if (req.method === 'GET' && url.pathname === '/api/order')
       return json(200, store.detail(Number(url.searchParams.get('id')), u));
@@ -171,7 +194,13 @@ const server = http.createServer(async (req, res) => {
         : { error: 'Falha ao concluir. Confira a conexão e tente novamente.' },
     );
   }
-});
+};
+const tlsKey = process.env.COMANDA_TLS_KEY,
+  tlsCert = process.env.COMANDA_TLS_CERT;
+check(Boolean(tlsKey) === Boolean(tlsCert), 'Configure chave e certificado HTTPS juntos.');
+const server = tlsKey
+  ? https.createServer({ key: readFileSync(tlsKey), cert: readFileSync(tlsCert) }, handleRequest)
+  : http.createServer(handleRequest);
 const localBackups = path.join(data, 'backups');
 let backingUp = false;
 const remote = process.env.COMANDA_BACKUP_DIR && path.resolve(process.env.COMANDA_BACKUP_DIR);
