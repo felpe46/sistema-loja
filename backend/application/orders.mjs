@@ -1,5 +1,5 @@
 import { admin, check, field, integer, notes, Problem } from '../domain/validation.mjs';
-export function createOrders(repository, products, inventory) {
+export function createOrders(repository, products) {
   function summary(id) {
     const order = repository.summary(integer(id));
     check(order, 'Pedido não encontrado.', 404);
@@ -9,6 +9,7 @@ export function createOrders(repository, products, inventory) {
     const order = summary(id);
     check(
       order.status === 'open' ||
+        order.status === 'closed' ||
         user.role === 'admin' ||
         order.creator === user.id ||
         repository.participated(id, user.id),
@@ -22,7 +23,7 @@ export function createOrders(repository, products, inventory) {
       changes: repository.changes(id),
     };
   }
-  function addItems(id, items, user) {
+  function addItems(id, items) {
     check(
       Array.isArray(items) && items.length > 0 && items.length <= 200,
       'Adicione pelo menos um produto ao pedido.',
@@ -35,19 +36,13 @@ export function createOrders(repository, products, inventory) {
         'O cardápio mudou. Confira o preço antes de adicionar.',
         409,
       );
-      inventory.change(product.id, -qty, user, id, 'Inclusão no pedido');
       repository.addLine(id, product.id, product.name, product.price, qty, notes(item.notes));
     }
-  }
-  function adjustStock(product, delta, user, order, reason) {
-    const quantity =
-      delta > 0 ? Math.min(delta, Math.max(0, repository.consumed(order, product))) : delta;
-    if (quantity) inventory.change(product, quantity, user, order, reason);
   }
   function execute(action, data, user, day, now) {
     if (action === 'open') {
       const id = repository.create(field(data.customer, 'nome do cliente'), user.id, now);
-      addItems(id, data.items, user);
+      addItems(id, data.items);
       return { id };
     }
     const order = summary(data.id);
@@ -71,8 +66,6 @@ export function createOrders(repository, products, inventory) {
             'Exclusão do pedido: ' + reason,
           );
       }
-      for (const item of repository.consumed(order.id))
-        inventory.change(item.product, item.qty, user, order.id, 'Exclusão do pedido');
       log('Pedido excluído e recebimentos estornados', reason);
       repository.status(order.id, 'deleted', now, day);
       return { id: order.id, status: 'deleted' };
@@ -105,7 +98,7 @@ export function createOrders(repository, products, inventory) {
         repository.rename(order.id, name);
         log('Nome do cliente alterado de ' + order.customer + ' para ' + name);
       } else if (action === 'add') {
-        addItems(order.id, data.items, user);
+        addItems(order.id, data.items);
         log('Produtos adicionados ao pedido');
       } else if (action === 'editLine' || action === 'reduce') {
         check(data.version === order.version, 'O pedido mudou. Confira os itens novamente.', 409);
@@ -120,13 +113,6 @@ export function createOrders(repository, products, inventory) {
         );
         const reason =
           qty < line.qty && repository.hasPayment(order.id) ? field(data.reason, 'motivo', 250) : null;
-        adjustStock(
-          line.product,
-          line.qty - qty,
-          user,
-          order.id,
-          action === 'reduce' ? 'Retirada do item' : 'Edição do item',
-        );
         const same = repository.otherLine(line, observation);
         if (same) {
           repository.increaseLine(same.id, qty);
@@ -173,5 +159,5 @@ export function createOrders(repository, products, inventory) {
     );
     return { id: order.id, status };
   }
-  return { detail, execute, list: repository.open };
+  return { detail, execute, list: repository.open, completed: repository.completed };
 }

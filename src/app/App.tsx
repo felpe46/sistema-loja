@@ -13,11 +13,11 @@ import { SessionProvider } from '../features/auth/session';
 import { useSession } from '../features/auth/useSession';
 import { LoginPage } from '../features/auth/LoginPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
+import { CompletedOrdersPage } from '../features/orders/CompletedOrdersPage';
 import { OrderEditor } from '../features/orders/OrderEditor';
 import { OrderDetailPage } from '../features/orders/OrderDetailPage';
 import { ProductDetailPage, ProductFormPage, ProductsPage } from '../features/products/ProductPages';
 import { TeamPage } from '../features/team/TeamPage';
-import { InventoryPage } from '../features/inventory/InventoryPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { ErrorMessage, ResourceStatus } from '../shared/ui';
 function Protected({ admin = false }: { admin?: boolean }) {
@@ -33,16 +33,18 @@ function Layout() {
   const user = state.session?.user;
   const links = [
     ['/pedidos', 'Pedidos'],
+    ...(user?.role === 'staff' ? [['/pedidos-finalizados', 'Pedidos Finalizados']] : []),
     ...(user?.role === 'admin'
       ? [
           ['/cardapio', 'Cardápio'],
-          ['/estoque', 'Estoque'],
           ['/equipe', 'Equipe'],
           ['/relatorios', 'Relatórios'],
         ]
       : []),
   ];
-  const current = links.find(([path]) => location.pathname.startsWith(path))?.[1] || 'Página';
+  const current = links.find(([path]) =>
+    location.pathname === path || location.pathname.startsWith(path + '/'),
+  )?.[1] || 'Página';
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -120,6 +122,7 @@ function AppRoutes() {
         <Route element={<Layout />}>
           <Route index element={<Navigate to="/pedidos" replace />} />
           <Route path="/pedidos" element={<OrdersPage />} />
+          <Route path="/pedidos-finalizados" element={<CompletedOrdersPage />} />
           <Route path="/pedidos/novo" element={<OrderEditor />} />
           <Route path="/pedidos/:id" element={<OrderDetailPage />} />
           <Route path="/pedidos/:id/itens/novo" element={<OrderEditor />} />
@@ -128,7 +131,6 @@ function AppRoutes() {
             <Route path="/cardapio/novo" element={<ProductFormPage />} />
             <Route path="/cardapio/:id" element={<ProductDetailPage />} />
             <Route path="/cardapio/:id/editar" element={<ProductFormPage />} />
-            <Route path="/estoque" element={<InventoryPage />} />
             <Route path="/equipe" element={<TeamPage />} />
             <Route path="/relatorios" element={<ReportsPage />} />
           </Route>

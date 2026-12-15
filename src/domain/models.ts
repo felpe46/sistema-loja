@@ -14,10 +14,6 @@ export interface Product {
   name: string;
   category: string;
   price: number;
-  stock_enabled: number;
-  stock: number;
-  stock_minimum: number;
-  stock_version: number;
 }
 export interface OrderSummary {
   id: number;
@@ -71,6 +67,7 @@ export interface Order extends OrderSummary {
 export interface ShopState {
   user: User;
   day: string;
+  today: string;
   canClose: boolean;
   products: Product[];
   orders: OrderSummary[];
@@ -88,24 +85,11 @@ export interface MovementDay {
 }
 export interface Report {
   period: string;
+  from: string;
+  to: string;
   days: MovementDay[];
   orders: OrderSummary[];
   payments: Payment[];
-}
-export interface StockMovement {
-  id: number;
-  product: number;
-  delta: number;
-  user_id: number;
-  at: number;
-  order_id: number | null;
-  reason: string;
-  product_name: string;
-  operator: string;
-}
-export interface Inventory {
-  products: Product[];
-  movements: StockMovement[];
 }
 export interface DraftItem {
   key: string;

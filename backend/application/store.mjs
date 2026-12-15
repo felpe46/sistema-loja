@@ -3,12 +3,11 @@ import { createAuth } from './auth.mjs';
 import { createProducts } from './products.mjs';
 import { createOrders } from './orders.mjs';
 import { createBusinessDay } from './business-day.mjs';
-import { createInventory } from './inventory.mjs';
-export function createStore({ database, repositories, stockRepository, security, clock }) {
+import { dayKey } from '../domain/business-day.mjs';
+export function createStore({ database, repositories, security, clock }) {
   const auth = createAuth(repositories.users, security, clock);
   const products = createProducts(repositories.products);
-  const inventory = createInventory(stockRepository, clock);
-  const orders = createOrders(repositories.orders, repositories.products, inventory);
+  const orders = createOrders(repositories.orders, repositories.products);
   const days = createBusinessDay(repositories.days, repositories.orders, clock);
   const tick = () => database.tx(() => days.active(clock()));
   const setup = (data) =>
@@ -21,6 +20,7 @@ export function createStore({ database, repositories, stockRepository, security,
     return {
       user,
       day,
+      today: dayKey(new Date(clock())),
       canClose: days.canClose(day),
       products: products.list(),
       orders: orders.list(),
@@ -33,6 +33,7 @@ export function createStore({ database, repositories, stockRepository, security,
       'Identificador de operação inválido.',
     );
     return database.tx(() => {
+      check(repositories.users.find(user.id)?.active === 1, 'Entre para continuar.', 401);
       const sign = security.digest(JSON.stringify([action, data]));
       const prior = repositories.requests.find(user.id, key);
       if (prior) {
@@ -47,17 +48,14 @@ export function createStore({ database, repositories, stockRepository, security,
           admin(user);
           result = auth.addUser(data, 'staff');
           break;
+        case 'removeStaff':
+          result = auth.removeUser(data, user);
+          break;
         case 'product':
           result = products.save(data, user);
           break;
         case 'removeProduct':
           result = products.remove(data, user);
-          break;
-        case 'stockConfig':
-          result = inventory.configure(data, user);
-          break;
-        case 'stockMove':
-          result = inventory.adjust(data, user);
           break;
         case 'closeDay':
           result = days.close(data, user, day, now);
@@ -82,7 +80,7 @@ export function createStore({ database, repositories, stockRepository, security,
     session: auth.session,
     logout: auth.logout,
     detail: orders.detail,
+    completed: orders.completed,
     report: days.report,
-    stock: inventory.list,
   };
 }

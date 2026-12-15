@@ -127,7 +127,6 @@ export function OrderEditor() {
                     type="button"
                     className="icon-btn product-add"
                     aria-label={'Adicionar ' + product.name}
-                    disabled={!!product.stock_enabled && product.stock <= 0}
                     onClick={() => setEditing({ product })}
                   >
                     ＋

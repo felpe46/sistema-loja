@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
+import type { User } from '../../domain/models';
 import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
 import { ErrorMessage, Field, Modal, PageHeader, ResourceStatus } from '../../shared/ui';
 export function TeamPage() {
   const resource = useResource(shopService.staff),
-    [adding, setAdding] = useState(false);
+    [adding, setAdding] = useState(false),
+    [removing, setRemoving] = useState<User | null>(null),
+    [notice, setNotice] = useState('');
   const [name, setName] = useState(''),
     [login, setLogin] = useState(''),
     [password, setPassword] = useState(''),
@@ -35,26 +38,96 @@ export function TeamPage() {
       setBusy(false);
     }
   }
+  async function remove(event: FormEvent) {
+    event.preventDefault();
+    if (!removing || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await shopService.removeStaff(removing.id);
+      setNotice(removing.name + ' não faz mais parte da equipe.');
+      setRemoving(null);
+      await resource.refresh(true);
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <PageHeader title="Equipe">
-        <button className="btn primary" onClick={() => setAdding(true)}>
+        <button
+          className="btn primary"
+          onClick={() => {
+            setError('');
+            setNotice('');
+            setAdding(true);
+          }}
+        >
           Cadastrar funcionário
         </button>
       </PageHeader>
+      {notice ? <p role="status">{notice}</p> : null}
       <section className="box">
         <ResourceStatus {...resource} retry={resource.refresh} />
         {resource.data?.map((user) => (
-          <div className="row" key={user.id}>
+          <div className="row team-row" key={user.id}>
             <span className="avatar">{user.name.slice(0, 2).toUpperCase()}</span>
             <div className="grow">
               <strong>{user.name}</strong>
               <small>{user.login}</small>
             </div>
             <span className="tag">{user.role === 'admin' ? 'Administrador' : 'Funcionário'}</span>
+            {user.role === 'staff' ? (
+              <button
+                type="button"
+                className="btn secondary danger"
+                aria-label={'Remover ' + user.name}
+                onClick={() => {
+                  setError('');
+                  setNotice('');
+                  setRemoving(user);
+                }}
+              >
+                Remover
+              </button>
+            ) : null}
           </div>
         ))}
       </section>
+      {removing ? (
+        <Modal
+          title="Remover funcionário"
+          onClose={() => {
+            if (!busy) setRemoving(null);
+          }}
+        >
+          <form onSubmit={remove}>
+            <div className="dialog-body">
+              <p>Remover {removing.name} da equipe?</p>
+              <p>
+                O acesso será bloqueado e as sessões abertas serão encerradas. Os pedidos e
+                pagamentos já registrados continuarão identificando este funcionário.
+              </p>
+              <ErrorMessage message={error} />
+            </div>
+            <footer className="dialog-foot">
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy}
+                onClick={() => setRemoving(null)}
+              >
+                Cancelar
+              </button>
+              <button className="btn primary danger" disabled={busy}>
+                {busy ? 'Removendo…' : 'Confirmar remoção'}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      ) : null}
       {adding ? (
         <Modal
           title="Cadastrar funcionário"

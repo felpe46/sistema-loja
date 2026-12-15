@@ -1,16 +1,19 @@
 export function createRepositories({ get, all, run }) {
   const users = {
+    find: (id) => get('SELECT id,role,active FROM users WHERE id=?', id),
     findLogin: (login) => get('SELECT * FROM users WHERE login=?', login),
     admin: () => get("SELECT id FROM users WHERE role='admin'"),
     add: (name, login, password, role) =>
       run('INSERT INTO users(name,login,password,role) VALUES(?,?,?,?)', name, login, password, role)
         .lastInsertRowid,
-    list: () => all('SELECT id,name,login,role FROM users ORDER BY id'),
+    list: () => all('SELECT id,name,login,role FROM users WHERE active=1 ORDER BY id'),
+    remove: (id) => run("UPDATE users SET active=0 WHERE id=? AND role='staff' AND active=1", id).changes,
+    revoke: (id) => run('DELETE FROM sessions WHERE user_id=?', id),
     purge: (now) => run('DELETE FROM sessions WHERE expires<=?', now),
     issue: (token, user, expires) => run('INSERT INTO sessions VALUES(?,?,?)', token, user, expires),
     session: (token, now) =>
       get(
-        'SELECT u.id,u.name,u.login,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',
+        'SELECT u.id,u.name,u.login,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1',
         token,
         now,
       ),
@@ -19,7 +22,7 @@ export function createRepositories({ get, all, run }) {
   const products = {
     list: () =>
       all(
-        'SELECT id,name,category,price,stock_enabled,stock,stock_minimum,stock_version FROM products WHERE active=1 ORDER BY category,name',
+        'SELECT id,name,category,price FROM products WHERE active=1 ORDER BY category,name',
       ),
     find: (id) => get('SELECT * FROM products WHERE id=? AND active=1', id),
     save: (id, name, category, price) =>
@@ -41,14 +44,15 @@ export function createRepositories({ get, all, run }) {
     close: (day, at, mode, user = null) =>
       run('UPDATE days SET closed=?,mode=?,by_user=? WHERE day=?', at, mode, user, day),
     last: (day) => get('SELECT coalesce(max(id),0) AS id FROM payments WHERE day=?', day).id,
-    totals: (prefix) =>
+    totals: (from, to) =>
       all(
         `SELECT d.*,u.name AS operator,coalesce(sum(p.amount),0) AS total,
       coalesce(sum(CASE WHEN p.method='Dinheiro' THEN p.amount ELSE 0 END),0) AS cash,
       coalesce(sum(CASE WHEN p.method='Pix' THEN p.amount ELSE 0 END),0) AS pix,
       coalesce(sum(CASE WHEN p.method='Cartão' THEN p.amount ELSE 0 END),0) AS card
-      FROM days d LEFT JOIN users u ON d.by_user=u.id LEFT JOIN payments p ON p.day=d.day WHERE d.day LIKE ? GROUP BY d.day ORDER BY d.day DESC`,
-        prefix,
+      FROM days d LEFT JOIN users u ON d.by_user=u.id LEFT JOIN payments p ON p.day=d.day WHERE d.day BETWEEN ? AND ? GROUP BY d.day ORDER BY d.day DESC`,
+        from,
+        to,
       ),
   };
   const orders = {
@@ -57,10 +61,15 @@ export function createRepositories({ get, all, run }) {
       all(
         "SELECT *,total-paid AS balance FROM summaries WHERE status='open' ORDER BY opened DESC,id DESC",
       ),
-    closed: (prefix) =>
+    completed: () =>
       all(
-        "SELECT * FROM summaries WHERE status='closed' AND finish_day LIKE ? ORDER BY finished DESC",
-        prefix,
+        "SELECT *,total-paid AS balance FROM summaries WHERE status='closed' ORDER BY finished DESC,id DESC",
+      ),
+    closed: (from, to) =>
+      all(
+        "SELECT * FROM summaries WHERE status='closed' AND finish_day BETWEEN ? AND ? ORDER BY finished DESC",
+        from,
+        to,
       ),
     lines: (id) => all('SELECT * FROM lines WHERE order_id=? AND qty>0 ORDER BY id', id),
     payments: (id) =>
@@ -143,21 +152,11 @@ export function createRepositories({ get, all, run }) {
         'SELECT p.*,p.amount+coalesce((SELECT sum(r.amount) FROM payments r WHERE r.reversal_of=p.id),0) AS remaining FROM payments p WHERE p.order_id=? AND p.amount>0',
         id,
       ),
-    consumed: (order, product) =>
-      product
-        ? get(
-            'SELECT coalesce(-sum(delta),0) AS qty FROM stock_movements WHERE product=? AND order_id=?',
-            product,
-            order,
-          ).qty
-        : all(
-            'SELECT product,-sum(delta) AS qty FROM stock_movements WHERE order_id=? GROUP BY product HAVING sum(delta)<0',
-            order,
-          ),
-    periodPayments: (prefix) =>
+    periodPayments: (from, to) =>
       all(
-        'SELECT p.*,o.customer,u.name AS operator FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=p.user_id WHERE p.day LIKE ? ORDER BY p.at DESC,p.id DESC',
-        prefix,
+        'SELECT p.*,o.customer,u.name AS operator FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=p.user_id WHERE p.day BETWEEN ? AND ? ORDER BY p.at DESC,p.id DESC',
+        from,
+        to,
       ),
   };
   const requests = {

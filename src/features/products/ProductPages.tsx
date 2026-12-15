@@ -59,11 +59,6 @@ export function ProductDetailPage() {
         <section className="box padded">
           <p>{product.category}</p>
           <h2>{money(product.price)}</h2>
-          <p className="hint">
-            {product.stock_enabled
-              ? 'Estoque disponível: ' + product.stock
-              : 'Controle de estoque desativado'}
-          </p>
           <div className="actions">
             <Link className="btn primary" to={'/cardapio/' + product.id + '/editar'}>
               Editar produto

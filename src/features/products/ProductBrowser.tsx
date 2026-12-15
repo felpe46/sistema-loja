@@ -80,10 +80,7 @@ export function ProductBrowser({
               <div className={compact ? 'line' : 'row'} key={product.id}>
                 <div className="grow">
                   <strong>{product.name}</strong>
-                  <small>
-                    {money(product.price)}
-                    {product.stock_enabled ? ' · Disponível: ' + product.stock : ''}
-                  </small>
+                  <small>{money(product.price)}</small>
                 </div>
                 {action(product)}
               </div>

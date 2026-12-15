@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-const api = spawn(process.execPath, ['server.mjs'], {
+const api = spawn(process.execPath, ['--watch', 'server.mjs'], {
   stdio: 'inherit',
   env: { ...process.env, PORT: '3182', COMANDA_HOST: '127.0.0.1', COMANDA_DEV: '1' },
 });

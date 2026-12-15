@@ -81,14 +81,56 @@ test(
     assert.equal(end.balance, 0);
     assert.equal(end.payments.length, 1);
     assert.equal(end.status, 'closed');
+    assert.equal((await fetch(url + 'orders?status=closed')).status, 401);
+    const completed = await (await fetch(url + 'orders?status=closed', { headers: { cookie: staff } })).json();
+    assert.deepEqual(completed.map((order) => order.id), [id]);
+    assert.equal((await fetch(url + 'orders/' + id, { headers: { cookie: staff } })).status, 200);
+    assert.equal((await fetch(url + 'orders?status=deleted', { headers: { cookie: staff } })).status, 400);
+    assert.equal((await fetch(url + 'reports?period=2026-03', { headers: { cookie: staff } })).status, 403);
+    const movement = await (await fetch(url + 'state', { headers: { cookie: admin } })).json();
+    const daily = await (await fetch(url + 'reports?period=' + movement.day, { headers: { cookie: admin } })).json();
+    const sameDay = await (await fetch(url + `reports?from=${movement.day}&to=${movement.day}`, { headers: { cookie: admin } })).json();
+    assert.deepEqual(sameDay, daily);
+    const range = await (await fetch(url + 'reports?from=2000-01-01&to=' + movement.today, { headers: { cookie: admin } })).json();
+    assert.equal(range.orders[0].id, id);
+    assert.equal(range.payments.length, 1);
+    assert.equal((await fetch(url + 'reports?period=2099-12-31', { headers: { cookie: admin } })).status, 400);
+    assert.equal((await fetch(url + 'reports?period=2099-12', { headers: { cookie: admin } })).status, 400);
+    assert.equal((await fetch(url + 'reports?from=2000-01-01&to=2099-12-31', { headers: { cookie: admin } })).status, 400);
+    assert.equal((await fetch(url + 'reports?from=2026-03-31', { headers: { cookie: admin } })).status, 400);
+    assert.equal((await fetch(url + 'reports?from=2026-03-31&to=2026-03-30', { headers: { cookie: admin } })).status, 400);
+    assert.equal((await fetch(url + 'reports?period=2026-03&from=2026-03-01&to=2026-03-31', { headers: { cookie: admin } })).status, 400);
+    const removeStaff = (id, cookie, key = randomUUID(), body = {}) =>
+      fetch(url + 'staff/' + id, {
+        method: 'DELETE',
+        headers: { cookie, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await removeStaff(2, staff)).status, 403);
+    assert.equal((await removeStaff(1, admin)).status, 403);
+    assert.equal((await removeStaff('invalido', admin, randomUUID(), { id: 2 })).status, 400);
+    const deletionKey = randomUUID();
+    assert.equal((await removeStaff(2, admin, deletionKey)).status, 200);
+    assert.equal((await removeStaff(2, admin, deletionKey)).status, 200);
+    assert.equal((await removeStaff(2, admin)).status, 409);
+    assert.equal((await fetch(url + 'orders', { headers: { cookie: staff } })).status, 401);
+    const session = await (await fetch(url + 'session', { headers: { cookie: staff } })).json();
+    assert.equal(session.user, null);
+    assert.equal((await post('login', { login: 'staff', password: 'senha-de-teste' })).status, 401);
+    const members = await (await fetch(url + 'staff', { headers: { cookie: admin } })).json();
+    assert.equal(members.length, 1);
+    assert.equal(members[0].role, 'admin');
+    const preserved = await (await fetch(url + 'orders/' + id, { headers: { cookie: admin } })).json();
+    assert.equal(preserved.creator_name, 'Atendente');
+    assert.deepEqual(preserved.payments, end.payments);
   },
 );
 
 test(
-  'última unidade é vendida uma vez por requisições REST concorrentes',
+  'API de pedidos aceita vendas simultâneas e não disponibiliza recursos de estoque',
   { timeout: 15000 },
   async (t) => {
-    const data = await mkdtemp(path.join(tmpdir(), 'comanda-stock-http-'));
+    const data = await mkdtemp(path.join(tmpdir(), 'comanda-rest-http-'));
     const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
       env: {
         ...process.env,
@@ -112,7 +154,7 @@ test(
     const setup = await fetch(url + '/setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Admin', login: 'admin', password: 'teste-estoque-123' }),
+      body: JSON.stringify({ name: 'Admin', login: 'admin', password: 'senha-apenas-de-teste' }),
     });
     const cookie = setup.headers.get('set-cookie').split(';')[0];
     const send = (path, method, payload, key = randomUUID()) =>
@@ -122,28 +164,26 @@ test(
         body: JSON.stringify(payload),
       });
     await send('/products', 'POST', { name: 'Suco', category: 'Bebidas', price: 1000 });
-    await send('/inventory/1', 'PATCH', {
-      enabled: true,
-      balance: 1,
-      minimum: 0,
-      version: 0,
-      reason: 'Contagem',
-    });
     const body = { customer: 'Ana', items: [{ product: 1, price: 1000, qty: 1, notes: 'Sem gelo' }] };
     const results = await Promise.all([
       send('/orders', 'POST', body),
       send('/orders', 'POST', { ...body, customer: 'João' }),
     ]);
-    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.deepEqual(results.map((r) => r.status), [200, 200]);
     const state = await (await fetch(url + '/state', { headers: { cookie } })).json();
-    assert.equal(state.products[0].stock, 0);
-    assert.equal(state.orders.length, 1);
+    assert.deepEqual(state.products, [{ id: 1, name: 'Suco', category: 'Bebidas', price: 1000 }]);
+    assert.equal(state.orders.length, 2);
     const order = state.orders[0];
     const key = randomUUID(),
       remove = { version: order.version, reason: 'Cliente desistiu' };
     await send('/orders/' + order.id, 'DELETE', remove, key);
     await send('/orders/' + order.id, 'DELETE', remove, key);
-    const inventory = await (await fetch(url + '/inventory', { headers: { cookie } })).json();
-    assert.equal(inventory.products[0].stock, 1);
+    const remaining = await (await fetch(url + '/orders', { headers: { cookie } })).json();
+    assert.equal(remaining.length, 1);
+    const detail = await (await fetch(url + '/orders/' + order.id, { headers: { cookie } })).json();
+    assert.equal(detail.status, 'deleted');
+    assert.equal((await fetch(url + '/inventory', { headers: { cookie } })).status, 404);
+    assert.equal((await send('/inventory/1', 'PATCH', {})).status, 404);
+    assert.equal((await send('/inventory/1/movements', 'POST', {})).status, 404);
   },
 );

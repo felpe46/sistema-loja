@@ -4,16 +4,31 @@ import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
 import { Empty, ErrorMessage, Modal, PageHeader, ResourceStatus } from '../../shared/ui';
 import { dateLabel, money, time } from '../../domain/format';
+import { PeriodField } from './PeriodField';
 export function ReportsPage() {
   const state = useResource(shopService.state),
-    [period, setPeriod] = useState(''),
+    [from, setFrom] = useState(''),
+    [to, setTo] = useState(''),
+    [month, setMonth] = useState(''),
     [mode, setMode] = useState<'date' | 'month'>('date'),
     [tab, setTab] = useState<'orders' | 'payments'>('orders');
-  const activePeriod = period || state.data?.day || '';
+  const today = state.data?.today || '',
+    defaultDay = state.data ? (state.data.day > today ? today : state.data.day) : '',
+    activeFrom = from || defaultDay,
+    activeTo = to || defaultDay,
+    activeMonth = month || activeFrom.slice(0, 7),
+    rangeError = mode === 'date' && activeFrom > activeTo
+      ? 'A data Até deve ser igual ou posterior à data De.' : '';
   const loader = useCallback(
-    (signal: AbortSignal) =>
-      activePeriod ? shopService.report(activePeriod, signal) : Promise.resolve(null),
-    [activePeriod],
+    (signal: AbortSignal) => {
+      if (mode === 'month')
+        return activeMonth ? shopService.report(activeMonth, signal) : Promise.resolve(null);
+      if (!activeFrom || !activeTo || rangeError) return Promise.resolve(null);
+      return shopService.report(
+        activeFrom === activeTo ? activeFrom : { from: activeFrom, to: activeTo }, signal,
+      );
+    },
+    [mode, activeFrom, activeTo, activeMonth, rangeError],
   );
   const resource = useResource(loader),
     [closing, setClosing] = useState<Awaited<ReturnType<typeof shopService.report>> | null>(null),
@@ -75,26 +90,34 @@ export function ReportsPage() {
             className={mode === 'date' ? 'on' : ''}
             onClick={() => {
               setMode('date');
-              setPeriod(state.data?.day || '');
             }}
           >
-            Por dia
+            Por período
           </button>
           <button
             className={mode === 'month' ? 'on' : ''}
             onClick={() => {
               setMode('month');
-              setPeriod(activePeriod.slice(0, 7));
             }}
           >
             Por mês
           </button>
         </div>
-        <label className="period-field">
-          Período de movimento
-          <input type={mode} value={activePeriod} onChange={(e) => setPeriod(e.target.value)} />
-        </label>
+        {mode === 'date' ? (
+          <fieldset className="report-period-range">
+            <legend>Período de movimento</legend>
+            <div className="period-range-fields">
+              <PeriodField mode="date" label="De" value={activeFrom} max={today} onChange={setFrom}
+                calendarLabel="Selecionar data inicial no calendário" />
+              <PeriodField mode="date" label="Até" value={activeTo} max={today} onChange={setTo}
+                calendarLabel="Selecionar data final no calendário" />
+            </div>
+          </fieldset>
+        ) : (
+          <PeriodField mode="month" value={activeMonth} max={today.slice(0, 7)} onChange={setMonth} />
+        )}
       </div>
+      <ErrorMessage message={rangeError} />
       <ResourceStatus
         loading={state.loading || resource.loading}
         error={resource.error || state.error}
@@ -121,7 +144,7 @@ export function ReportsPage() {
               </div>
             ))}
           </div>
-          {mode === 'month' ? (
+          {mode === 'month' || activeFrom !== activeTo ? (
             <section className="box report-days">
               <div className="box-top">
                 <h2>Movimento por dia</h2>
@@ -132,7 +155,8 @@ export function ReportsPage() {
                   key={day.day}
                   onClick={() => {
                     setMode('date');
-                    setPeriod(day.day);
+                    setFrom(day.day);
+                    setTo(day.day);
                   }}
                 >
                   <strong>{dateLabel(day.day)}</strong>

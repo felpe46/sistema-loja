@@ -1,4 +1,10 @@
 import { admin, check } from '../domain/validation.mjs';
+export function reportQuery(url) {
+  const params = url.searchParams,
+    range = params.has('from') || params.has('to');
+  check(!(range && params.has('period')), 'Escolha período ou intervalo, sem combinar os filtros.');
+  return range ? { from: params.get('from'), to: params.get('to') } : params.get('period');
+}
 export async function resourceRoutes({ req, url, user, store, body, json }) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1);
   const [resource, idValue, child, childId, operation] = parts;
@@ -18,7 +24,9 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
       return true;
     }
     if (resource === 'orders' && parts.length === 1) {
-      json(200, store.state(user).orders);
+      const status = url.searchParams.get('status');
+      check(status === null || status === 'open' || status === 'closed', 'Status de pedido inválido.');
+      json(200, status === 'closed' ? store.completed() : store.state(user).orders);
       return true;
     }
     if (resource === 'orders' && parts.length === 2) {
@@ -31,11 +39,7 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
       return true;
     }
     if (resource === 'reports') {
-      json(200, store.report(user, url.searchParams.get('period')));
-      return true;
-    }
-    if (resource === 'inventory' && parts.length === 1) {
-      json(200, store.stock(user));
+      json(200, store.report(user, reportQuery(url)));
       return true;
     }
     return false;
@@ -64,13 +68,12 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
   )
     action = 'refund';
   if (resource === 'staff' && parts.length === 1 && method === 'POST') action = 'staff';
+  if (resource === 'staff' && parts.length === 2 && method === 'DELETE') action = 'removeStaff';
   if (resource === 'days' && idValue === 'close' && method === 'POST') action = 'closeDay';
-  if (resource === 'inventory' && parts.length === 2 && method === 'PATCH') action = 'stockConfig';
-  if (resource === 'inventory' && parts.length === 3 && child === 'movements' && method === 'POST')
-    action = 'stockMove';
   if (!action) return false;
   const data = await body(req);
   if (Number.isInteger(id) && id > 0) data.id = id;
+  if (action === 'removeStaff') data.id = id;
   if (child === 'items' && childId) data.line = childNumber;
   if (child === 'payments' && childId) data.payment = childNumber;
   json(200, store.mutate(user, req.headers['idempotency-key'], action, data));

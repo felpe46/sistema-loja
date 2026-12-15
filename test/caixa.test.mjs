@@ -48,7 +48,7 @@ test('permissões, autoria e preservação de itens ao editar e remover o cardá
   assert.equal(f.s.detail(id, f.employee).creator, f.employee.id);
   assert.equal(f.s.state(f.employee).staff.length, 0);
   assert.throws(() => f.s.setup({}), /já existe/);
-  for (const name of ['staff', 'product', 'removeProduct', 'closeDay'])
+  for (const name of ['staff', 'removeStaff', 'product', 'removeProduct', 'closeDay'])
     assert.throws(() => f.act(f.employee, name, {}), /exclusivo/);
   assert.throws(() => f.s.report(f.employee, '2026-03'), /exclusivo/);
   f.act(f.admin, 'product', { id: 1, name: 'Suco novo', category: 'Bebidas', price: 1500 });
@@ -278,84 +278,223 @@ test('edição administrativa de pedido quitado mantém data e reabre saldo quan
   assert.equal(o.balance, 1000);
 });
 
-test('estoque integra inclusões, edições, retiradas e exclusão com repetição segura', (t) => {
+test('banco existente mantém vendas e ignora antigos saldos ao criar, editar e excluir pedidos', (t) => {
   const f = fixture(t),
-    key = randomUUID();
-  const config = {
-    id: 1,
-    enabled: true,
-    balance: 10,
-    minimum: 3,
-    version: 0,
-    reason: 'Contagem inicial',
-  };
-  f.act(f.admin, 'stockConfig', config, key);
-  f.act(f.admin, 'stockConfig', config, key);
-  const id = f.open();
-  assert.equal(f.s.stock(f.admin).products[0].stock, 7);
-  f.act(f.employee, 'add', { id, items: [{ product: 1, price: 1000, qty: 2 }] });
-  let o = f.s.detail(id, f.employee);
-  f.act(f.employee, 'editLine', {
-    id,
-    version: o.version,
-    line: o.lines[0].id,
-    qty: 2,
-    notes: 'Com gelo',
-  });
-  o = f.s.detail(id, f.employee);
-  assert.equal(f.s.stock(f.admin).products[0].stock, 8);
-  f.act(f.employee, 'reduce', { id, version: o.version, line: o.lines[0].id, qty: 1 });
-  o = f.s.detail(id, f.admin);
-  const deletion = randomUUID(),
-    data = { id, version: o.version, reason: 'Cliente cancelou' };
-  f.act(f.admin, 'deleteOrder', data, deletion);
-  f.act(f.admin, 'deleteOrder', data, deletion);
-  assert.equal(f.s.stock(f.admin).products[0].stock, 10);
-  assert.throws(
-    () => f.act(f.admin, 'stockMove', { id: 1, direction: 'out', qty: 11, reason: 'Perda' }),
-    /Estoque insuficiente/,
-  );
-  assert.throws(
-    () => f.act(f.employee, 'stockMove', { id: 1, direction: 'in', qty: 1, reason: 'Compra' }),
-    /exclusivo/,
-  );
-  assert.throws(() => f.s.stock(f.employee), /exclusivo/);
+    previousId = f.open();
+  f.pay(f.employee, previousId, 1000, 3000);
+  // Reproduz um banco da versão anterior, com controle ativo e saldo zerado.
+  f.s.db.exec(`
+    ALTER TABLE products ADD COLUMN stock_enabled INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE products ADD COLUMN stock INTEGER NOT NULL DEFAULT 0 CHECK(stock>=0);
+    ALTER TABLE products ADD COLUMN stock_minimum INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE products ADD COLUMN stock_version INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE stock_movements(id INTEGER PRIMARY KEY,product INTEGER NOT NULL,
+      delta INTEGER NOT NULL,user_id INTEGER NOT NULL,at INTEGER NOT NULL,
+      order_id INTEGER,reason TEXT NOT NULL);
+  `);
+  f.s.db.prepare('INSERT INTO stock_movements VALUES(1,1,-3,?,?,?,?)')
+    .run(f.employee.id, f.now(), previousId, 'Inclusão no pedido');
+  const restarted = openStore(f.file, f.now);
+  try {
+    const act = (user, action, data) => restarted.mutate(user, randomUUID(), action, data);
+    assert.deepEqual(restarted.state(f.admin).products.map((product) => ({ ...product })), [
+      { id: 1, name: 'Suco', category: 'Bebidas', price: 1000 },
+    ]);
+    assert.equal(restarted.detail(previousId, f.admin).paid, 1000);
+    const { id } = act(f.employee, 'open', {
+      customer: 'João',
+      items: [{ product: 1, price: 1000, qty: 5, notes: 'Sem gelo' }],
+    });
+    act(f.employee, 'add', { id, items: [{ product: 1, price: 1000, qty: 1 }] });
+    let order = restarted.detail(id, f.employee);
+    act(f.employee, 'editLine', {
+      id, version: order.version, line: order.lines[0].id, qty: 8, notes: 'Sem gelo',
+    });
+    order = restarted.detail(id, f.employee);
+    act(f.employee, 'reduce', {
+      id, version: order.version, line: order.lines[0].id, qty: 2,
+    });
+    assert.equal(restarted.detail(id, f.employee).total, 7000);
+    const previous = restarted.detail(previousId, f.admin);
+    act(f.admin, 'deleteOrder', {
+      id: previousId, version: previous.version, reason: 'Lançamento incorreto',
+    });
+    assert.equal(restarted.detail(previousId, f.admin).paid, 0);
+    assert.equal(restarted.detail(previousId, f.admin).status, 'deleted');
+    assert.equal(restarted.db.prepare('SELECT stock FROM products WHERE id=1').get().stock, 0);
+    assert.equal(restarted.db.prepare('SELECT count(*) AS count FROM stock_movements').get().count, 1);
+  } finally {
+    restarted.db.close();
+  }
 });
 
-test('falta de estoque reverte todo o pedido e seu histórico de movimentação', (t) => {
-  const f = fixture(t);
-  f.act(f.admin, 'stockConfig', {
-    id: 1,
-    enabled: true,
-    balance: 2,
-    minimum: 1,
-    version: 0,
-    reason: 'Contagem',
-  });
-  assert.throws(() => f.open(), /Estoque insuficiente/);
-  assert.equal(f.s.state(f.admin).orders.length, 0);
-  assert.equal(f.s.stock(f.admin).products[0].stock, 2);
-  assert.equal(f.s.stock(f.admin).movements.length, 1);
-});
-
-test('pedidos anteriores ao controle não devolvem unidades nunca baixadas', (t) => {
+test('remoção de funcionário revoga sessões e mantém autoria, valores e conta administrativa', (t) => {
   const f = fixture(t),
     id = f.open();
-  f.act(f.admin, 'stockConfig', {
-    id: 1,
-    enabled: true,
-    balance: 10,
-    minimum: 2,
-    version: 0,
-    reason: 'Contagem',
-  });
-  let o = f.s.detail(id, f.employee);
-  f.act(f.employee, 'reduce', { id, version: o.version, line: o.lines[0].id, qty: 1 });
-  assert.equal(f.s.stock(f.admin).products[0].stock, 10);
-  f.act(f.employee, 'add', { id, items: [{ product: 1, price: 1000, qty: 1 }] });
-  assert.equal(f.s.stock(f.admin).products[0].stock, 9);
-  o = f.s.detail(id, f.admin);
-  f.act(f.admin, 'removeProduct', { id: 1 });
-  f.act(f.admin, 'deleteOrder', { id, version: o.version, reason: 'Cancelamento' });
-  assert.equal(f.s.db.prepare('SELECT stock FROM products WHERE id=1').get().stock, 10);
+  f.pay(f.employee, id, 3000, 3000);
+  const token = f.s.issue(f.employee.id),
+    anotherToken = f.s.issue(f.employee.id),
+    adminToken = f.s.issue(f.admin.id);
+  assert.equal(f.s.session(token).id, f.employee.id);
+  assert.throws(
+    () => f.act(f.admin, 'removeStaff', { id: f.admin.id }),
+    (error) => error.status === 403,
+  );
+  assert.throws(
+    () => f.act(f.admin, 'removeStaff', { id: 99999 }),
+    (error) => error.status === 404,
+  );
+  const key = randomUUID();
+  f.act(f.admin, 'removeStaff', { id: f.employee.id }, key);
+  f.act(f.admin, 'removeStaff', { id: f.employee.id }, key);
+  assert.equal(f.s.session(token), undefined);
+  assert.equal(f.s.session(anotherToken), undefined);
+  assert.equal(f.s.session(adminToken).id, f.admin.id);
+  assert.throws(
+    () => f.open(),
+    (error) => error.status === 401,
+  );
+  assert.throws(
+    () => f.s.login({ login: 'maria', password: 'senha-apenas-de-teste' }),
+    (error) => error.status === 401,
+  );
+  assert.throws(
+    () => f.act(f.admin, 'removeStaff', { id: f.employee.id }),
+    (error) => error.status === 409,
+  );
+  assert.equal(f.s.state(f.admin).staff.length, 1);
+  const order = f.s.detail(id, f.admin);
+  assert.equal(order.creator_name, 'Maria');
+  assert.equal(order.payments[0].operator, 'Maria');
+  assert.equal(f.s.report(f.admin, '2026-03-31').days[0].total, 3000);
+  const restarted = openStore(f.file, f.now);
+  try {
+    assert.equal(restarted.session(token), undefined);
+    assert.equal(restarted.state(f.admin).staff.length, 1);
+    assert.equal(restarted.detail(id, f.admin).creator, f.employee.id);
+  } finally {
+    restarted.db.close();
+  }
+});
+
+test('migração de contas existentes mantém login e permite remover funcionário após atualização', (t) => {
+  const f = fixture(t),
+    id = f.open();
+  const token = f.s.issue(f.employee.id);
+  // Reproduz o formato anterior à remoção de funcionários.
+  f.s.db.exec('ALTER TABLE users DROP COLUMN active');
+  const restarted = openStore(f.file, f.now);
+  try {
+    assert.equal(restarted.login({ login: 'maria', password: 'senha-apenas-de-teste' }).id, f.employee.id);
+    assert.equal(restarted.session(token).id, f.employee.id);
+    restarted.mutate(f.admin, randomUUID(), 'removeStaff', { id: f.employee.id });
+    assert.equal(restarted.session(token), undefined);
+    assert.equal(restarted.detail(id, f.admin).creator_name, 'Maria');
+  } finally {
+    restarted.db.close();
+  }
+});
+
+test('relatório por intervalo inclui extremos, parcelas e estornos pelo dia de movimento', (t) => {
+  const f = fixture(t, '2026-03-30T22:00:00-03:00'),
+    first = f.open();
+  f.pay(f.employee, first, 1000, 3000);
+  f.set('2026-03-31T22:00:00-03:00');
+  f.pay(f.employee, first, 1000, 2000);
+  f.set('2026-04-01T00:30:00-03:00');
+  f.pay(f.employee, first, 1000, 1000);
+  f.set('2026-04-01T02:30:00-03:00');
+  const second = f.open();
+  f.pay(f.employee, second, 3000, 3000);
+  f.set('2026-04-02T10:00:00-03:00');
+  const payment = f.s.detail(second, f.admin).payments[0].id;
+  f.act(f.admin, 'refund', { id: second, payment, amount: 500, reason: 'Devolução parcial' });
+  f.pay(f.employee, second, 500, 500);
+  f.set('2026-04-03T10:00:00-03:00');
+  const outside = f.open();
+  f.pay(f.employee, outside, 3000, 3000);
+  const range = f.s.report(f.admin, { from: '2026-03-31', to: '2026-04-02' });
+  assert.deepEqual(range.days.map((day) => day.day), ['2026-04-02', '2026-04-01', '2026-03-31']);
+  assert.equal(range.days.reduce((total, day) => total + day.total, 0), 5000);
+  assert.equal(range.payments.length, 5);
+  assert.equal(range.payments.filter((entry) => entry.amount < 0).length, 1);
+  assert.equal(range.payments.every((entry) => entry.customer === 'Ana'), true);
+  assert.deepEqual(range.orders.map((order) => order.id), [second, first]);
+  assert.equal(range.period, '2026-03-31..2026-04-02');
+  const sameDay = f.s.report(f.admin, { from: '2026-03-31', to: '2026-03-31' });
+  assert.deepEqual(sameDay, f.s.report(f.admin, '2026-03-31'));
+  assert.equal(sameDay.days[0].total, 2000);
+  const empty = f.s.report(f.admin, { from: '2026-03-28', to: '2026-03-29' });
+  assert.deepEqual([empty.days, empty.orders, empty.payments], [[], [], []]);
+  assert.throws(
+    () => f.s.report(f.employee, { from: '2026-03-31', to: '2026-04-02' }),
+    (error) => error.status === 403,
+  );
+});
+
+test('relatório valida datas, ordem do intervalo e meses bissextos', (t) => {
+  const f = fixture(t);
+  for (const period of [
+    { from: '2026-04-02', to: '2026-04-01' },
+    { from: '2026-02-29', to: '2026-03-01' },
+    { from: '2026-03-31' },
+    { to: '2026-03-31' },
+    { from: '31/03/2026', to: '2026-04-01' },
+    '2026-13', '2026-02-30', '0000-01-01',
+  ]) assert.throws(() => f.s.report(f.admin, period), (error) => error.status === 400);
+  assert.equal(f.s.report(f.admin, '2024-02').to, '2024-02-29');
+  assert.equal(f.s.report(f.admin, '2026-02').to, '2026-02-28');
+});
+
+test('relatórios bloqueiam futuro pelo calendário de Maceió e permitem hoje e mês atual', (t) => {
+  const f = fixture(t, '2026-04-01T00:30:00-03:00');
+  assert.equal(f.s.state(f.admin).day, '2026-03-31');
+  assert.equal(f.s.state(f.admin).today, '2026-04-01');
+  assert.equal(f.s.report(f.admin, '2026-04-01').to, '2026-04-01');
+  assert.equal(f.s.report(f.admin, '2026-04').to, '2026-04-01');
+  assert.equal(f.s.report(f.admin, '2026-03').to, '2026-03-31');
+  for (const period of [
+    '2026-04-02', '2026-05',
+    { from: '2026-03-31', to: '2026-04-02' },
+    { from: '2026-04-02', to: '2026-04-02' },
+  ]) assert.throws(() => f.s.report(f.admin, period),
+    (error) => error.status === 400 && /futur/.test(error.message));
+  f.set('2026-04-01T22:30:00-03:00');
+  assert.equal(f.s.state(f.admin).today, '2026-04-01');
+  assert.throws(() => f.s.report(f.admin, '2026-04-02'), /futur/);
+});
+
+test('funcionário consulta pedidos quitados de toda a equipe sem editar nem acessar relatórios', (t) => {
+  const f = fixture(t);
+  const createByAdmin = () => f.act(f.admin, 'open', { customer: 'João', items: f.items }).id;
+  const first = createByAdmin();
+  f.pay(f.admin, first, 3000, 3000);
+  assert.equal(f.s.detail(first, f.employee).creator, f.admin.id);
+  const open = f.open();
+  const cancelled = createByAdmin(),
+    line = f.s.detail(cancelled, f.admin).lines[0].id;
+  f.act(f.admin, 'reduce', { id: cancelled, line, version: 0, qty: 3 });
+  const deleted = createByAdmin();
+  f.act(f.admin, 'deleteOrder', { id: deleted, version: 0, reason: 'Lançamento incorreto' });
+  f.set('2026-03-31T23:00:00-03:00');
+  const second = createByAdmin();
+  f.pay(f.admin, second, 3000, 3000);
+  assert.deepEqual(f.s.completed().map((order) => order.id), [second, first]);
+  assert.equal(f.s.completed().every((order) => order.balance === 0), true);
+  assert.equal(f.s.completed().some((order) => [open, cancelled, deleted].includes(order.id)), false);
+  const order = f.s.detail(second, f.employee);
+  assert.throws(() => f.act(f.employee, 'editLine', {
+    id: second, line: order.lines[0].id, version: order.version, qty: 4, notes: '',
+  }), /encerrado/);
+  assert.throws(() => f.act(f.employee, 'deleteOrder', {
+    id: second, version: order.version, reason: 'Teste',
+  }), /exclusivo/);
+  assert.throws(() => f.act(f.employee, 'refund', {
+    id: second, payment: order.payments[0].id, amount: 500, reason: 'Teste',
+  }), /exclusivo/);
+  assert.throws(() => f.s.report(f.employee, '2026-03-31'), /exclusivo/);
+  for (const id of [cancelled, deleted])
+    assert.throws(() => f.s.detail(id, f.employee), (error) => error.status === 403);
+  f.act(f.admin, 'refund', { id: second, payment: order.payments[0].id, amount: 500, reason: 'Devolução' });
+  assert.deepEqual(f.s.completed().map((entry) => entry.id), [first]);
 });

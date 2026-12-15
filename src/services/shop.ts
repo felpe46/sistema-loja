@@ -4,10 +4,10 @@ import type {
   User,
   ShopState,
   Order,
+  OrderSummary,
   Product,
   MutationResult,
   Report,
-  Inventory,
 } from '../domain/models';
 export const authService = {
   session: () => request<Session>('/session'),
@@ -24,6 +24,7 @@ export const shopService = {
   state: (signal?: AbortSignal) => request<ShopState>('/state', { signal }),
   products: (signal?: AbortSignal) => request<Product[]>('/products', { signal }),
   order: (id: number, signal?: AbortSignal) => request<Order>('/orders/' + id, { signal }),
+  completedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=closed', { signal }),
   createOrder: (data: unknown) => mutate<MutationResult>('POST', '/orders', data),
   updateOrder: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id, data),
   deleteOrder: (id: number, data: unknown) => mutate<MutationResult>('DELETE', '/orders/' + id, data),
@@ -43,11 +44,10 @@ export const shopService = {
   deleteProduct: (id: number) => mutate<MutationResult>('DELETE', '/products/' + id, {}),
   staff: () => request<User[]>('/staff'),
   addStaff: (data: unknown) => mutate<User>('POST', '/staff', data),
-  report: (period: string, signal?: AbortSignal) =>
-    request<Report>('/reports?period=' + period, { signal }),
+  removeStaff: (id: number) => mutate<Record<string, never>>('DELETE', '/staff/' + id, {}),
+  report: (period: string | { from: string; to: string }, signal?: AbortSignal) =>
+    request<Report>('/reports?' + new URLSearchParams(
+      typeof period === 'string' ? { period } : period,
+    ), { signal }),
   closeDay: (data: unknown) => mutate<MutationResult>('POST', '/days/close', data),
-  inventory: (signal?: AbortSignal) => request<Inventory>('/inventory', { signal }),
-  stockConfig: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/inventory/' + id, data),
-  stockMove: (id: number, data: unknown) =>
-    mutate<MutationResult>('POST', '/inventory/' + id + '/movements', data),
 };

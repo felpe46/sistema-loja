@@ -1,4 +1,4 @@
-import { check, field } from '../domain/validation.mjs';
+import { admin, check, field, integer } from '../domain/validation.mjs';
 const publicUser = (user) => ({ id: user.id, name: user.name, login: user.login, role: user.role });
 export function createAuth(repository, security, clock) {
   function addUser(data, role) {
@@ -17,10 +17,20 @@ export function createAuth(repository, security, clock) {
     return { id, name, login, role };
   }
   const initialized = () => Boolean(repository.admin());
+  function removeUser(data, user) {
+    admin(user);
+    const id = integer(data.id),
+      target = repository.find(id);
+    check(target, 'Funcionário não encontrado.', 404);
+    check(target.role === 'staff', 'A conta administrativa não pode ser removida.', 403);
+    check(repository.remove(id), 'Este funcionário já foi removido.', 409);
+    repository.revoke(id);
+    return {};
+  }
   function login(data) {
     const user = repository.findLogin(String(data.login).trim().toLowerCase());
     const valid = security.verify(data.password, user?.password);
-    check(user && valid, 'Usuário ou senha incorretos.', 401);
+    check(user && user.active === 1 && valid, 'Usuário ou senha incorretos.', 401);
     return publicUser(user);
   }
   function issue(id) {
@@ -31,5 +41,5 @@ export function createAuth(repository, security, clock) {
   }
   const session = (token) => repository.session(security.digest(token), clock());
   const logout = (token) => repository.logout(security.digest(token));
-  return { addUser, initialized, login, issue, session, logout };
+  return { addUser, removeUser, initialized, login, issue, session, logout };
 }

@@ -19,11 +19,13 @@ it('mostra falha da operação sem fechar o formulário', async () => {
   render(
     <ItemForm
       name="Suco"
-      onSave={() => Promise.reject(Error('Estoque insuficiente.'))}
+      onSave={() => Promise.reject(Error('O pedido mudou. Confira os itens novamente.'))}
       onClose={close}
     />,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Salvar item' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Estoque insuficiente.');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'O pedido mudou. Confira os itens novamente.',
+  );
   expect(close).not.toHaveBeenCalled();
 });

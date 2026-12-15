@@ -33,7 +33,7 @@ export function OrderDetailPage() {
   return (
     <>
       <PageHeader title={order?.customer || 'Pedido'} eyebrow="Atendimento">
-        <BackLink to="/pedidos" />
+        <BackLink to={!admin && order?.status === 'closed' ? '/pedidos-finalizados' : '/pedidos'} />
       </PageHeader>
       <ResourceStatus
         loading={resource.loading && !order}
@@ -347,7 +347,7 @@ function OperationForm({
           {type === 'delete' ? (
             <p>
               Excluir o pedido de {order.customer}? Os {money(order.paid)} recebidos e ainda não
-              devolvidos serão estornados no movimento atual. As unidades baixadas retornarão ao estoque.
+              devolvidos serão estornados no movimento atual.
             </p>
           ) : null}
           {needsReason ? (

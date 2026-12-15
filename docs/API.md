@@ -24,15 +24,19 @@ Usuário contém `id,name,login,role`. Perfis são `admin` e `staff`. Login tem 
 | DELETE /products/:id | {} | {} | Administrador |
 | GET /staff | — | Contas sem senhas | Administrador |
 | POST /staff | {name,login,password} | Usuário criado | Administrador |
+| DELETE /staff/:id | {} | {} | Administrador |
 
-Produto contém `id,name,category,price,stock_enabled,stock,stock_minimum,stock_version`. Nome tem até 80 caracteres, categoria até 50 e preço é positivo. A remoção desativa o cadastro e preserva os itens dos pedidos. Produtos existentes iniciam com controle de estoque desativado.
+A remoção de funcionário desativa a conta, revoga todas as sessões e bloqueia novos logins. O histórico de pedidos, recebimentos e alterações mantém a identificação do responsável. A conta administrativa não pode ser removida. O login da conta removida permanece reservado para preservar sua identidade. A repetição com a mesma chave retorna sucesso; uma nova operação contra uma conta já removida retorna conflito.
+
+Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria até 50 e preço é positivo. A remoção desativa o cadastro e preserva os itens dos pedidos.
 
 ## Pedidos e itens
 
 | Método e caminho | Corpo | Resposta | Acesso |
 | --- | --- | --- | --- |
 | GET /orders | — | Pedidos abertos | Autenticado |
-| GET /orders/:id | — | Detalhes | Abertos para a equipe. Encerrados para administrador ou participante |
+| GET /orders?status=closed | — | Pedidos quitados, do mais recente para o mais antigo | Autenticado |
+| GET /orders/:id | — | Detalhes | Abertos e quitados para a equipe. Cancelados e excluídos para administrador ou participante |
 | POST /orders | {customer,items:[{product,price,qty,notes}]} | {id} | Autenticado |
 | PATCH /orders/:id | {version,customer} | {id,status} | Administrador |
 | DELETE /orders/:id | {version,reason} | {id,status} | Administrador |
@@ -42,9 +46,11 @@ Produto contém `id,name,category,price,stock_enabled,stock,stock_minimum,stock_
 
 Pedido contém `id,customer,creator,creator_name,opened,status,finished,finish_day,version,total,paid,balance`. Detalhes acrescentam `lines,payments,changes`. Linhas contêm `id,order_id,product,name,price,qty,notes`. Status são `open`, `closed`, `cancelled` e `deleted`.
 
+Funcionários consultam os pedidos quitados pela tela **Pedidos Finalizados**, inclusive os atendidos por outros membros da equipe. A listagem não contém pedidos abertos, cancelados ou excluídos. As consultas de detalhes não liberam edição de pedidos quitados, estornos, exclusão nem relatórios para funcionários. O filtro `status` aceita apenas `open` e `closed`; outros valores retornam 400.
+
 Nome do cliente tem até 80 caracteres e observação até 500. Quantidade de inclusão é de 1 a 999, com no máximo 200 itens por requisição. O preço informado deve coincidir com o cadastro ativo. Itens existentes conservam o preço histórico. Observações diferentes geram linhas distintas.
 
-Edição e exclusão enviam a versão obtida na última consulta. Redução após recebimento exige motivo. Se o novo total ficar abaixo do recebido, é necessário estornar o excedente primeiro. Exclusão estorna o saldo líquido recebido no movimento atual e retorna as unidades efetivamente baixadas. O histórico é preservado.
+Edição e exclusão enviam a versão obtida na última consulta. Redução após recebimento exige motivo. Se o novo total ficar abaixo do recebido, é necessário estornar o excedente primeiro. Exclusão estorna o saldo líquido recebido no movimento atual. O histórico é preservado.
 
 ## Recebimentos e fechamento
 
@@ -54,31 +60,22 @@ Edição e exclusão enviam a versão obtida na última consulta. Redução apó
 | POST /orders/:id/payments/:payment/refund | {amount,reason} | {id,status} | Administrador |
 | GET /reports?period=AAAA-MM-DD | Dia | {period,days,orders,payments} | Administrador |
 | GET /reports?period=AAAA-MM | Mês | Mesmo formato | Administrador |
+| GET /reports?from=AAAA-MM-DD&to=AAAA-MM-DD | Intervalo inclusivo | {period,from,to,days,orders,payments} | Administrador |
 | POST /days/close | {day,last} | {} | Administrador |
 
 Formas são `Dinheiro`, `Pix` e `Cartão`. Parcela é positiva e cabe no saldo atual enviado como `balance`. Cada pagamento registra quem recebeu. `last` é o maior ID de pagamento ou estorno do movimento, ou zero quando vazio. Um recebimento após a conferência faz o fechamento falhar com conflito.
 
 `days` contém `day,closed,mode,operator,total,cash,pix,card`. Parcelas e estornos contam no movimento da operação. Pedidos finalizados usam `finish_day`. Fechamento automático ocorre à 1h. Pedidos com saldo seguem abertos.
 
-## Estoque
+Relatórios aceitam um período (`period`) ou as duas datas (`from` e `to`). O intervalo inclui os dias inicial e final e segue o dia de movimento da loja, com corte à 1h. Datas iguais retornam o relatório daquele dia. Datas inexistentes, intervalo invertido, uma data ausente ou filtros combinados retornam 400. Todas as respostas incluem `from` e `to`; `period` preserva dia/mês nas consultas existentes e usa `AAAA-MM-DD..AAAA-MM-DD` para intervalos distintos. A rota de compatibilidade `/report` aceita os mesmos filtros.
 
-| Método e caminho | Corpo | Resposta | Acesso |
-| --- | --- | --- | --- |
-| GET /inventory | — | {products,movements} | Administrador |
-| PATCH /inventory/:id | {enabled,balance,minimum,version,reason} | {} | Administrador |
-| POST /inventory/:id/movements | {direction,qty,reason} | {} | Administrador |
-
-`enabled` é booleano. Saldo e mínimo são inteiros não negativos. Configuração envia `stock_version` como `version`. Movimentação usa `in` ou `out`, quantidade positiva e motivo obrigatório de até 250 caracteres.
-
-O resultado contém as últimas 300 movimentações, com `id,product,delta,user_id,at,order_id,reason,product_name,operator`. O histórico completo permanece no banco. Estoque baixo significa controle ativo e saldo menor ou igual ao mínimo.
-
-Inclusão no pedido baixa estoque antes do pagamento. Edição ajusta a diferença. Retirada e exclusão devolvem somente unidades efetivamente baixadas. Pedidos anteriores à ativação não devolvem unidades nunca baixadas. As operações são transacionais.
+Datas e meses futuros retornam 400. O limite é a data civil atual em `America/Maceio`, informada como `today` em `/state`, mesmo antes do corte do movimento à 1h. A consulta do mês atual termina em hoje; meses anteriores continuam completos. O calendário e a digitação respeitam o mesmo limite.
 
 ## Erros e idempotência
 
 Alterações de recursos exigem `Idempotency-Key` com 16 a 80 letras, números ou hífens. Repetir a mesma operação com a mesma chave retorna o mesmo resultado. Outra operação usa outra chave.
 
-Sucesso usa HTTP 200. Erros têm formato `{"error":"Mensagem compreensível."}`. Códigos são 400 para validação, 401 para sessão inválida, 403 para permissão, 404 para registro indisponível, 409 para conflito ou estoque insuficiente, 413 para corpo acima de 64 KiB, 415 para formato e 429 para excesso de tentativas de login. Consultas sem registros retornam listas vazias.
+Sucesso usa HTTP 200. Erros têm formato `{"error":"Mensagem compreensível."}`. Códigos são 400 para validação, 401 para sessão inválida, 403 para permissão, 404 para registro indisponível, 409 para conflito, 413 para corpo acima de 64 KiB, 415 para formato e 429 para excesso de tentativas de login. Consultas sem registros retornam listas vazias.
 
 ## Exemplo
 

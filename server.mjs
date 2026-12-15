@@ -1,4 +1,4 @@
-import { resourceRoutes } from './backend/http/resource-routes.mjs';
+import { resourceRoutes, reportQuery } from './backend/http/resource-routes.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
@@ -172,7 +172,7 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/order')
       return json(200, store.detail(Number(url.searchParams.get('id')), u));
     if (req.method === 'GET' && url.pathname === '/api/report')
-      return json(200, store.report(u, url.searchParams.get('period')));
+      return json(200, store.report(u, reportQuery(url)));
     if (req.method === 'POST' && url.pathname === '/api/action') {
       const d = await body(req);
       check(d.data && typeof d.data === 'object' && !Array.isArray(d.data), 'Dados inválidos.');

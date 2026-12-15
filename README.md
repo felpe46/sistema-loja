@@ -1,6 +1,6 @@
 # Comanda · Frente de loja
 
-Sistema em português para pedidos, cardápio, pagamentos divididos, estoque e fechamento. Interface em **React + TypeScript + Vite**, com React Router, Context API e useReducer. API em Node.js 24 ou superior, com SQLite persistente no computador Linux.
+Sistema em português para pedidos, cardápio, pagamentos divididos e fechamento. Interface em **React + TypeScript + Vite**, com React Router, Context API e useReducer. API em Node.js 24 ou superior, com SQLite persistente no computador Linux.
 
 ## Executar no VS Code
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Abra **http://localhost:3181**. O Vite recarrega a interface. A API ocupa a porta 3182. Ctrl+C encerra os dois processos. Para alterações do back-end, encerre e execute novamente.
+Abra **http://localhost:3181**. O Vite recarrega a interface e o Node reinicia a API ao alterar os arquivos do back-end. A API ocupa a porta 3182. Ctrl+C encerra os dois processos. Após atualizar a configuração de execução ou as dependências, encerre e execute novamente.
 
 O desenvolvimento usa os cadastros existentes em `dados/comanda.sqlite`, conforme a decisão de manter o projeto e o banco atuais. Testes automatizados usam diretórios temporários.
 
@@ -42,7 +42,7 @@ Após alterações, execute `npm run build` e `systemctl --user restart comanda-
 | src/services | Comunicação HTTP e idempotência |
 | src/shared | Componentes e hook de consulta |
 | backend/domain | Validações e dia de movimento |
-| backend/application | Casos de uso de sessão, pedidos, produtos, estoque e fechamento |
+| backend/application | Casos de uso de sessão, pedidos, produtos e fechamento |
 | backend/infrastructure | SQLite, migrações, repositórios e senhas |
 | backend/http | Recursos HTTP |
 | store.mjs | Composição das dependências e compatibilidade |
@@ -60,27 +60,19 @@ O contrato, os exemplos, os formatos, as permissões e os erros estão em [docs/
 - Observações diferentes geram itens separados.
 - A equipe pode editar e retirar itens dos pedidos abertos. Reduções após pagamento exigem motivo. Um total abaixo do recebido exige estorno prévio.
 - Registre cada parcela em Dinheiro, Pix ou Cartão. O saldo zero finaliza o pedido.
-- O administrador acessa relatórios, produtos, equipe, estoque, fechamento e exclusão.
-- Exclusão exige confirmação e motivo, estorna o restante recebido no movimento atual e devolve as unidades baixadas.
+- Funcionários acessam **Pedidos Finalizados** para buscar comandas quitadas por nome ou número e consultar seus itens e recebimentos. Pedidos quitados são somente para consulta nesse perfil; relatórios e alterações administrativas continuam restritos ao administrador.
+- O administrador acessa relatórios, produtos, equipe, fechamento e exclusão.
+- Em **Equipe**, o administrador pode remover um funcionário após confirmação. O acesso é bloqueado e as sessões são encerradas, preservando a autoria dos pedidos e recebimentos. A conta administrativa não pode ser removida.
+- Exclusão exige confirmação e motivo e estorna o restante recebido no movimento atual.
 - Remover produto preserva nome e preço nos pedidos anteriores.
-
-## Estoque
-
-Os produtos existentes começam com controle **desativado**. Nenhum saldo foi presumido.
-
-1. Em **Estoque**, use **Configurar**, ative o controle e informe saldo contado, mínimo e motivo.
-2. Use **Entrada / saída** para compras, perdas e retiradas. Uma saída acima do saldo é bloqueada.
-3. Inclusões em pedidos baixam automaticamente o estoque, mesmo antes do pagamento.
-4. Edições ajustam a diferença. Retiradas e exclusões retornam apenas unidades efetivamente baixadas.
-5. **Estoque baixo** filtra produtos controlados com saldo menor ou igual ao mínimo.
-
-Pedidos anteriores à ativação conservam os dados. Retirar esses itens não devolve unidades nunca baixadas. O histórico informa produto, quantidade, pedido, usuário, horário e motivo.
 
 ## Movimento e relatórios
 
 O corte é à 1h no fuso `America/Maceio`. O administrador pode fechar antes. Fechamentos manuais são preservados e pedidos com saldo seguem abertos. Após desligamento, o corte vencido é aplicado antes de novas operações.
 
-Filtros por dia e mês mostram parcelas e estornos no movimento de cada operação. Pedidos finalizados usam o movimento em que o saldo foi quitado.
+O filtro **De / Até** consulta um intervalo inclusivo de datas em formato brasileiro. Datas iguais mostram apenas o dia escolhido. A consulta **Por mês** continua disponível. Os filtros mostram parcelas e estornos no movimento de cada operação. Pedidos finalizados usam o movimento em que o saldo foi quitado.
+
+Os filtros permitem datas até hoje e meses até o mês atual, seguindo o calendário de Maceió. O bloqueio de períodos futuros é aplicado tanto na tela quanto na API.
 
 ## Qualidade
 
@@ -90,7 +82,7 @@ npm test
 npm run build
 ```
 
-ESLint verifica TypeScript e hooks. Vitest e React Testing Library cobrem validação, interação e sucesso/erro da API simulada. Testes do servidor cobrem permissões, concorrência de pagamentos e estoque, estornos, fechamento e repetição de requisições. O build verifica tipos antes de compilar.
+ESLint verifica TypeScript e hooks. Vitest e React Testing Library cobrem validação, interação e sucesso/erro da API simulada. Testes do servidor cobrem permissões, concorrência de pagamentos, estornos, fechamento e repetição de requisições. O build verifica tipos antes de compilar.
 
 ## Publicação e apresentação
 
@@ -102,7 +94,7 @@ A API pode atender HTTPS direto no Linux com `COMANDA_TLS_KEY` e `COMANDA_TLS_CE
 
 Referências oficiais: [Vite na Vercel](https://vercel.com/docs/frameworks/frontend/vite) e [persistência das Functions](https://vercel.com/docs/functions/runtimes#file-system-support).
 
-Na apresentação, use dados fictícios e demonstre login, CRUD de produtos, pedidos com observação, edição, pagamento dividido, estoque e bloqueio de saldo, relatórios e exclusão com estorno. Explique componentes, tipos, rotas, Context API, reducer, hook e testes.
+Na apresentação, use dados fictícios e demonstre login, CRUD de produtos, pedidos com observação, edição, pagamento dividido, relatórios e exclusão com estorno. Explique componentes, tipos, rotas, Context API, reducer, hook e testes.
 
 Divisão de responsabilidades e nomes dos integrantes devem refletir contribuições reais. A aceitação do tema e da API como integração entre disciplinas depende do professor.
 

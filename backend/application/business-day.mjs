@@ -1,5 +1,6 @@
 import { admin, check } from '../domain/validation.mjs';
 import { cutoff, dayKey, naturalDay } from '../domain/business-day.mjs';
+import { reportPeriod } from '../domain/report-period.mjs';
 export function createBusinessDay(repository, orders, clock) {
   function active(now) {
     const day = naturalDay(now),
@@ -23,13 +24,12 @@ export function createBusinessDay(repository, orders, clock) {
   }
   function report(user, period) {
     admin(user);
-    check(typeof period === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(period), 'Escolha um dia ou mês.');
-    const prefix = period + '%';
+    const range = reportPeriod(period, dayKey(new Date(clock())));
     return {
-      period,
-      days: repository.totals(prefix),
-      orders: orders.closed(prefix),
-      payments: orders.periodPayments(prefix),
+      ...range,
+      days: repository.totals(range.from, range.to),
+      orders: orders.closed(range.from, range.to),
+      payments: orders.periodPayments(range.from, range.to),
     };
   }
   return { active, close, report, canClose: (day) => day === naturalDay(clock()) };

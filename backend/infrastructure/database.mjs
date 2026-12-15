@@ -6,7 +6,7 @@ export function openDatabase(file) {
     PRAGMA synchronous=FULL;
     PRAGMA foreign_keys=ON;
     PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','staff')));
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','staff')),active INTEGER NOT NULL DEFAULT 1);
     CREATE UNIQUE INDEX IF NOT EXISTS single_admin ON users(role) WHERE role='admin';
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,price INTEGER NOT NULL CHECK(price>0),active INTEGER NOT NULL DEFAULT 1);
@@ -41,6 +41,8 @@ export function openDatabase(file) {
     }
   }
   tx(() => {
+    if (!all('PRAGMA table_info(users)').some((column) => column.name === 'active'))
+      db.exec('ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
     if (!all('PRAGMA table_info(lines)').some((column) => column.name === 'notes')) {
       db.exec(`
         DROP VIEW summaries;
@@ -59,16 +61,5 @@ export function openDatabase(file) {
       `);
     }
   });
-  tx(() => {
-    if (!all('PRAGMA table_info(products)').some((column) => column.name === 'stock_enabled')) {
-      db.exec(`ALTER TABLE products ADD COLUMN stock_enabled INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE products ADD COLUMN stock INTEGER NOT NULL DEFAULT 0 CHECK(stock>=0);
-      ALTER TABLE products ADD COLUMN stock_minimum INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE products ADD COLUMN stock_version INTEGER NOT NULL DEFAULT 0;`);
-    }
-    db.exec(`CREATE TABLE IF NOT EXISTS stock_movements(id INTEGER PRIMARY KEY,product INTEGER NOT NULL REFERENCES products,delta INTEGER NOT NULL,user_id INTEGER NOT NULL REFERENCES users,at INTEGER NOT NULL,order_id INTEGER REFERENCES orders,reason TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS stock_order ON stock_movements(order_id,product);`);
-  });
-
   return { db, get, all, run, tx };
 }
