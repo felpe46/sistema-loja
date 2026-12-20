@@ -1,0 +1,952 @@
+{
+  "format": "comanda-cardapio-v1",
+  "currency": "BRL",
+  "priceUnit": "centavos",
+  "products": [
+    {
+      "category": "AÇAI",
+      "name": "AÇAI 300ML",
+      "price": 1300
+    },
+    {
+      "category": "AÇAI",
+      "name": "AÇAI 400ML",
+      "price": 1600
+    },
+    {
+      "category": "AÇAI",
+      "name": "AÇAI 500ML",
+      "price": 1800
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "CAÇULINHA",
+      "price": 300
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "COCA 1L RETORNAVEL",
+      "price": 1000
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "COCA 2L",
+      "price": 1500
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "COCA RETORNAVEL 1L",
+      "price": 1000
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "ENEGÉTICO MONSTER",
+      "price": 1400
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "Fanta Lata",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "GUARANÁ 1L",
+      "price": 1000
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "GUARANÁ 2L",
+      "price": 1300
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA COCA",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA COCA ZERO",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA GUARANÁ",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA PEPSI BLACK",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA SCHWEPPES",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "REFRI LATA SPRITE",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "SPRITE LEMON FRESH",
+      "price": 700
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "YOLO 1,5",
+      "price": 1000
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "YOLO 200ML",
+      "price": 300
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "YOLO 400ML",
+      "price": 400
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "ÁGUA  MINERAL  1,5L",
+      "price": 600
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "ÁGUA C/GÁS",
+      "price": 400
+    },
+    {
+      "category": "BEBIDAS",
+      "name": "ÁGUA MINERAL",
+      "price": 300
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 01",
+      "price": 2000
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 02",
+      "price": 2400
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 03",
+      "price": 2600
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 04",
+      "price": 2450
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 05",
+      "price": 2500
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 06",
+      "price": 2700
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 07",
+      "price": 2500
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 10( COM PASSAPORTE DE FRANGO )",
+      "price": 2200
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 8( COM PIZZA)",
+      "price": 2100
+    },
+    {
+      "category": "COMBINADO",
+      "name": "COMBINADO 9( COM PASSAPORTE DE CARNE )",
+      "price": 2100
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "AMERICANO",
+      "price": 1550
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "AMERICANO X",
+      "price": 1850
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BAURU",
+      "price": 1300
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BAURU ESPECIAL",
+      "price": 1350
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BIG BACON",
+      "price": 1950
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BIG CALABRESA",
+      "price": 1900
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BIG CHEDDAR",
+      "price": 1900
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BIS TOP",
+      "price": 3200
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "BURGUER ESPECIAL",
+      "price": 1850
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "CALA BURGUER",
+      "price": 1750
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "CLUBE SANDUÍCHE",
+      "price": 1750
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "EGG BURGUER",
+      "price": 1750
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "HAMBURGUER",
+      "price": 1250
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "ICEBERG",
+      "price": 3400
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "INDUANO",
+      "price": 1850
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "MAC PLUS",
+      "price": 3400
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "MINUANO",
+      "price": 1700
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "MISTO",
+      "price": 1200
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "QUARTERÃO",
+      "price": 3400
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "QUEIJO",
+      "price": 1200
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "TITANIC",
+      "price": 3400
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "TRIPO BURGUER",
+      "price": 3100
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "X-BACON",
+      "price": 1650
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "X-BARILOCHE",
+      "price": 1750
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "X-BURGUER",
+      "price": 1550
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "X-SALADA",
+      "price": 1550
+    },
+    {
+      "category": "HAMBURGUER",
+      "name": "X-TUDO",
+      "price": 2050
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Bacon",
+      "price": 2500
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Burguer",
+      "price": 2300
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Calabresa",
+      "price": 1900
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Master Chef",
+      "price": 3700
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Salada Bacon",
+      "price": 2000
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Smash Eggs",
+      "price": 2100
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Smash Onions",
+      "price": 2200
+    },
+    {
+      "category": "HAMBURGUER ARTESANAL",
+      "name": "Mac Smash Tradicional",
+      "price": 1800
+    },
+    {
+      "category": "MILK-SHAKE",
+      "name": "MILK-SHAKE 300ML",
+      "price": 1300
+    },
+    {
+      "category": "MILK-SHAKE",
+      "name": "MILK-SHAKE 400ML",
+      "price": 1600
+    },
+    {
+      "category": "MILK-SHAKE",
+      "name": "MILK-SHAKE 500ML",
+      "price": 1800
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE CARNE C/ MUSSARELA E BACON",
+      "price": 2100
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE CARNE CATUPIRY",
+      "price": 1800
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE CARNE COM BACON",
+      "price": 1900
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE CARNE COM MUSSARELA",
+      "price": 1900
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE FRANGO BACON E QUEIJO MUSSARELA",
+      "price": 2100
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE FRANGO COM BACON",
+      "price": 1900
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE FRANGO COM CATUPIRY",
+      "price": 1800
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE FRANGO E QUEIJO MUSSARELA",
+      "price": 1900
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE DE FRANGO GRANDE",
+      "price": 1600
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE ESPECIAL NA CHAPA DE CARNE",
+      "price": 2200
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE ESPECIAL NA CHAPA DE CARNE C/ BACON",
+      "price": 2500
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE ESPECIAL NA CHAPA DE FRANGO",
+      "price": 2200
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE ESPECIAL NA CHAPA DE FRANGO C/ BACON",
+      "price": 2500
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE GRANDE CARNE",
+      "price": 1500
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE MISTO",
+      "price": 1800
+    },
+    {
+      "category": "PASSAPORTES",
+      "name": "PASSAPORTE MISTO COM CATUPIRY",
+      "price": 2000
+    },
+    {
+      "category": "PASTEL FRITO",
+      "name": "PASTEL  FRITO QUEIJO",
+      "price": 1300
+    },
+    {
+      "category": "PASTEL FRITO",
+      "name": "PASTEL FRITO CARNE",
+      "price": 1300
+    },
+    {
+      "category": "PASTEL FRITO",
+      "name": "PASTEL FRITO FRANGO",
+      "price": 1300
+    },
+    {
+      "category": "PASTEL FRITO",
+      "name": "PASTEL FRITO FRANGO COM CATUPIRY",
+      "price": 1500
+    },
+    {
+      "category": "PASTEL FRITO",
+      "name": "PASTEL FRITO MISTO",
+      "price": 1300
+    },
+    {
+      "category": "picole",
+      "name": "picole",
+      "price": 300
+    },
+    {
+      "category": "pipocas",
+      "name": "bokus",
+      "price": 300
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA 4 QUEIJOS",
+      "price": 3100
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA COM  CATUPIRY",
+      "price": 2600
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA COM BACON E CALABRESA",
+      "price": 3800
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA COM CATUPIRY E CHEDDAR",
+      "price": 3100
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA FRITA CHEDDAR E BACON",
+      "price": 3100
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA FRITA COM CHEDDAR",
+      "price": 2800
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA FRITA COM QUEIJO RALADO",
+      "price": 2400
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA FRITA QUEIJO MUSSARELA GRATINADO",
+      "price": 2800
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "BATATA GARTINADA C/MUSSARELA E BACON",
+      "price": 3500
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "MEIA PORÇÃO",
+      "price": 1700
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "Porção pequena",
+      "price": 900
+    },
+    {
+      "category": "PORÇÕES",
+      "name": "SOPA",
+      "price": 1700
+    },
+    {
+      "category": "SALGADOS",
+      "name": "COXINHA DE FRANGO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "COXINHA DE MISTO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "COXINHA DE QUEIJO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "DIPLOMATA",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "ENROLADINHO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "ESFIRRA DE FRANGO E CATUPIRY",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PASTEL DE FORNO FRANGO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PASTEL DE FORNO MISTO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PASTEL DE FORNO QUEIJO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PASTELÃO",
+      "price": 1200
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PIZZA FATIA",
+      "price": 1200
+    },
+    {
+      "category": "SALGADOS",
+      "name": "PÃO DE HAMBURGUER E QUEIJO",
+      "price": 800
+    },
+    {
+      "category": "SALGADOS",
+      "name": "RISOLE",
+      "price": 800
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "BURGUER CARNE DE SOL",
+      "price": 2500
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "CARNE DE SOL GRILL",
+      "price": 3000
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "EGG CARNE DE SOL ESPECIAL",
+      "price": 2450
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "SERTANEJO",
+      "price": 3150
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "X-CARNE DE SOL ESPECIAL",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES CARNE DE SOL",
+      "name": "X-TUDO DE CARNE DE SOL",
+      "price": 2600
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "BURGUER FILÉ",
+      "price": 2100
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "EGG CARNE ESPECIAL",
+      "price": 2600
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "EGG FILÉ",
+      "price": 2150
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "FILÉ BACON",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "FILÉ ESPECIAL",
+      "price": 2350
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "FILÉ GRILL",
+      "price": 2400
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "FILÉ PLUS",
+      "price": 2600
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "MISTER FILÉ",
+      "price": 2350
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "SUPER FILÉ",
+      "price": 2100
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "X-FILÉ",
+      "price": 2250
+    },
+    {
+      "category": "SANDUÍCHES DE ALCATRA",
+      "name": "X-TUDO DE FILÉ DE ALCATRA",
+      "price": 2400
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "CALABRESA ESPECIAL",
+      "price": 1800
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "CALABRESA GRILL",
+      "price": 2050
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "CALABRESA MISTA",
+      "price": 1950
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "CALABRESÃO",
+      "price": 2150
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "SUPER CALABRESA",
+      "price": 1850
+    },
+    {
+      "category": "SANDUÍCHES DE CALABRESA",
+      "name": "X-CALABRESA",
+      "price": 1750
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "BURGUER CORAÇÃO",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "CORAÇÃO ESPECIAL",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "CORAÇÃO GRILL",
+      "price": 2600
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "EGG CORAÇÃO",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "X CORAÇÃO PLUS",
+      "price": 2900
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "X-CORAÇÃO",
+      "price": 2200
+    },
+    {
+      "category": "SANDUÍCHES DE CORAÇÃO",
+      "name": "X-TUDO DE CORAÇÃO",
+      "price": 2500
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "BACON FRANGO",
+      "price": 1900
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "BURGUER FRANGO",
+      "price": 1900
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "CALA FRANGO",
+      "price": 1900
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "EGG FRANGO",
+      "price": 1900
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "FRANGO GRILL",
+      "price": 2050
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "MEGA FRANGO",
+      "price": 2000
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "MISTER GRILL",
+      "price": 2200
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "PAQUERA",
+      "price": 2100
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "SUPER FRANGO",
+      "price": 1850
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "XFRANGO",
+      "price": 1800
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "XFRANGO A MODA",
+      "price": 1950
+    },
+    {
+      "category": "SANDUÍCHES DE FRANGO",
+      "name": "XTUDO DE FRANGO",
+      "price": 2200
+    },
+    {
+      "category": "SANDUÍCHES DE PICANHA",
+      "name": "EGG PICANHA",
+      "price": 2600
+    },
+    {
+      "category": "SANDUÍCHES DE PICANHA",
+      "name": "PICANHA ESPECIAL",
+      "price": 2650
+    },
+    {
+      "category": "SANDUÍCHES DE PICANHA",
+      "name": "PICANHA MISTA",
+      "price": 2650
+    },
+    {
+      "category": "SANDUÍCHES DE PICANHA",
+      "name": "X-TUDO DE PICANHA",
+      "price": 2850
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "NATURAL A MODA",
+      "price": 2000
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "NATURAL BEM LEGAL",
+      "price": 2300
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "NATURAL ESPECIAL",
+      "price": 2200
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "SALADA RUSSA",
+      "price": 2200
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "TROPICAL",
+      "price": 1800
+    },
+    {
+      "category": "SANDUÍCHES NATURAL",
+      "name": "X-FRANGO NATURAL",
+      "price": 1900
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "BOLO DE CHOCOLATE",
+      "price": 1200
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "BRIGADEIRÃO",
+      "price": 400
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "DOCINHO DE MORANGO",
+      "price": 400
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "DOCINHO LEITE CONDENSADO",
+      "price": 400
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "PUDIM",
+      "price": 900
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "ROCAMBOLE DE CHOCOLATE",
+      "price": 1200
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "ROCAMBOLE DE GOIABA",
+      "price": 1200
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "SORVETE 1L",
+      "price": 1700
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "SORVETE COPÃO",
+      "price": 700
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "TORTILETE",
+      "price": 250
+    },
+    {
+      "category": "SUCOS",
+      "name": "SUCO COM LEITE",
+      "price": 800
+    },
+    {
+      "category": "SUCOS",
+      "name": "SUCO COM ÁGUA",
+      "price": 800
+    },
+    {
+      "category": "SUCOS",
+      "name": "SUCO DE 1L",
+      "price": 2200
+    },
+    {
+      "category": "SUCOS",
+      "name": "SUCO DE LARANJA",
+      "price": 800
+    },
+    {
+      "category": "SUCOS",
+      "name": "SUCO DE LARANJA 1L",
+      "price": 2500
+    },
+    {
+      "category": "TORTAS",
+      "name": "TORTA DE CHOCOLATE",
+      "price": 1200
+    },
+    {
+      "category": "TORTAS",
+      "name": "TORTA DE PRESTIGIO",
+      "price": 1200
+    }
+  ]
+}
