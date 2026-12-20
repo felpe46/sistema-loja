@@ -5,6 +5,8 @@ import shutil
 import subprocess
 
 project = Path(__file__).resolve().parents[1]
+if (Path('/etc/systemd/system/comanda-loja.socket')).exists():
+    raise SystemExit('O modo HTTPS 443 já está instalado. Use sudo systemctl restart comanda-loja.service para atualizar.')
 node = shutil.which("node")
 if not node:
     raise SystemExit("Instale Node.js 24 ou superior e tente novamente.")

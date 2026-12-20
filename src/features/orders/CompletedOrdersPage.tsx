@@ -37,7 +37,7 @@ export function CompletedOrdersPage() {
               <Link className="order-card" key={order.id} to={'/pedidos/' + order.id}>
                 <div className="card-top">
                   <span className="number">#{order.id}</span>
-                  <span className="tag">Finalizado</span>
+                  <span className="tag">{order.dispatched_at ? 'Delivery despachado' : 'Finalizado'}</span>
                 </div>
                 <h3>{order.customer}</h3>
                 <p>{order.creator_name}</p>
@@ -51,7 +51,7 @@ export function CompletedOrdersPage() {
           </div>
         ) : (
           <Empty title={query ? 'Nenhum pedido encontrado' : 'Nenhum pedido finalizado'}>
-            {query ? 'Tente outro nome ou número.' : 'Os pedidos aparecem aqui após a quitação.'}
+            {query ? 'Tente outro nome ou número.' : 'Os pedidos aparecem aqui após a finalização ou o despacho.'}
           </Empty>
         ) : null}
       </section>

@@ -1,24 +1,31 @@
-import { admin, check } from '../domain/validation.mjs';
-import { createAuth } from './auth.mjs';
+import { defaultDispatchMessage, dispatchTemplate } from '../domain/delivery.mjs';
+import { admin, check, field, integer } from '../domain/validation.mjs';
+import { createAuth, publicUser } from './auth.mjs';
+import { createAccountSecurity } from './account-security.mjs';
 import { createProducts } from './products.mjs';
 import { createOrders } from './orders.mjs';
 import { createBusinessDay } from './business-day.mjs';
 import { dayKey } from '../domain/business-day.mjs';
-export function createStore({ database, repositories, security, clock }) {
-  const auth = createAuth(repositories.users, security, clock);
+export function createStore({ database, repositories, securityRepository, security, clock, policy, sendEmail }) {
+  const auth = createAuth(repositories.users, security, clock, securityRepository);
+  const account = createAccountSecurity({ repository: securityRepository, auth, security, database, clock, policy, sendEmail });
   const products = createProducts(repositories.products);
-  const orders = createOrders(repositories.orders, repositories.products);
+  const orders = createOrders(repositories.orders, repositories.products, repositories.delivery, repositories.settings);
   const days = createBusinessDay(repositories.days, repositories.orders, clock);
   const tick = () => database.tx(() => days.active(clock()));
-  const setup = (data) =>
-    database.tx(() => {
+  const setup = (data, context = {}) => {
+    check(!auth.initialized(), 'A conta administrativa já existe.', 409);
+    return auth.prepareUser(data, 'admin').then((prepared) => database.tx(() => {
       check(!auth.initialized(), 'A conta administrativa já existe.', 409);
-      return auth.addUser(data, 'admin');
-    });
+      const user = auth.saveUser(prepared);
+      account.audit('account_created', user.id, user.id, context);
+      return user;
+    }));
+  };
   const state = (user) => {
     const day = tick();
     return {
-      user,
+      user: publicUser(user),
       day,
       today: dayKey(new Date(clock())),
       canClose: days.canClose(day),
@@ -27,13 +34,32 @@ export function createStore({ database, repositories, security, clock }) {
       staff: user.role === 'admin' ? repositories.users.list() : [],
     };
   };
-  function mutate(user, key, action, data) {
+  function mutate(user, key, action, data, context = {}) {
     check(
       typeof key === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(key),
       'Identificador de operação inválido.',
     );
-    return database.tx(() => {
+    check(repositories.users.find(user.id)?.active === 1, 'Entre para continuar.', 401);
+    if (user.sessionId) {
+      user = account.live(user);
+      account.access(user);
+      if (['staff', 'removeStaff', 'refund', 'closeDay'].includes(action)) account.recent(user);
+    }
+    if (action === 'staff') admin(user);
+    const prior = repositories.requests.find(user.id, key);
+    if (prior) {
+      check(prior.signature === security.digest(JSON.stringify([action, data])), 'Operação já utilizada.', 409);
+      return JSON.parse(prior.result);
+    }
+    const prepared = action === 'staff' ? auth.prepareUser(data, 'staff') : null;
+    const commit = (credentials) => database.tx(() => {
       check(repositories.users.find(user.id)?.active === 1, 'Entre para continuar.', 401);
+      if (user.sessionId) {
+        user = account.live(user);
+        account.access(user);
+        if (['staff', 'removeStaff', 'refund', 'closeDay'].includes(action))
+          account.recent(user);
+      }
       const sign = security.digest(JSON.stringify([action, data]));
       const prior = repositories.requests.find(user.id, key);
       if (prior) {
@@ -44,9 +70,54 @@ export function createStore({ database, repositories, security, clock }) {
         day = days.active(now);
       let result;
       switch (action) {
+        case 'saveDispatchMessage':
+          admin(user);
+          result = { dispatch_message: dispatchTemplate(data.dispatch_message) };
+          repositories.settings.set('delivery_dispatch_message', result.dispatch_message);
+          break;
+        case 'saveNeighborhood': {
+          admin(user);
+          const name = field(data.name, 'bairro'), id = data.id ? integer(data.id) : null;
+          const current = id ? repositories.delivery.neighborhood(id) : null;
+          if (id) check(current, 'Bairro não encontrado.', 404);
+          const fee = integer(data.delivery_fee ?? current?.delivery_fee ?? 0, 0, 99999999);
+          const existing = repositories.delivery.neighborhoodByName(name);
+          check(!existing || existing.id === id, 'Este bairro já está cadastrado.', 409);
+          if (id) repositories.delivery.renameNeighborhood(id, name, fee);
+          result = { id: id || repositories.delivery.addNeighborhood(name, fee) };
+          break;
+        }
+        case 'removeNeighborhood': {
+          admin(user);
+          const id = integer(data.id);
+          check(repositories.delivery.neighborhood(id), 'Bairro não encontrado.', 404);
+          repositories.delivery.removeNeighborhood(id);
+          result = {};
+          break;
+        }
+        case 'saveStreet': {
+          admin(user);
+          const name = field(data.name, 'rua', 250), neighborhood = integer(data.neighborhood_id);
+          const id = data.id ? integer(data.id) : null;
+          check(repositories.delivery.neighborhood(neighborhood), 'Bairro não encontrado.', 404);
+          if (id) check(repositories.delivery.street(id)?.neighborhood_id === neighborhood, 'Rua não encontrada.', 404);
+          const existing = repositories.delivery.streetByName(neighborhood, name);
+          check(!existing || existing.id === id, 'Esta rua já está cadastrada no bairro.', 409);
+          if (id) repositories.delivery.renameStreet(id, name);
+          result = { id: id || repositories.delivery.addStreet(neighborhood, name) };
+          break;
+        }
+        case 'removeStreet': {
+          admin(user);
+          const id = integer(data.id);
+          check(repositories.delivery.street(id), 'Rua não encontrada.', 404);
+          repositories.delivery.removeStreet(id);
+          result = {};
+          break;
+        }
         case 'staff':
           admin(user);
-          result = auth.addUser(data, 'staff');
+          result = auth.saveUser(credentials);
           break;
         case 'removeStaff':
           result = auth.removeUser(data, user);
@@ -63,9 +134,14 @@ export function createStore({ database, repositories, security, clock }) {
         default:
           result = orders.execute(action, data, user, day, now);
       }
+      if (action === 'staff') account.audit(result.reactivated ? 'account_reactivated' : 'account_created', user.id, result.id, context);
+      if (action === 'removeStaff') account.audit('account_deactivated', user.id, data.id, context);
+      if (['refund', 'deleteOrder', 'closeDay'].includes(action)) account.audit('sensitive_' + action, user.id, null, context);
+      if (user.sessionId) account.activity(user);
       repositories.requests.save(user.id, key, sign, result);
       return result;
     });
+    return prepared ? prepared.then(commit) : commit();
   }
   tick();
   return {
@@ -76,11 +152,28 @@ export function createStore({ database, repositories, security, clock }) {
     mutate,
     initialized: auth.initialized,
     login: auth.login,
-    issue: auth.issue,
-    session: auth.session,
-    logout: auth.logout,
+    issue: account.issue,
+    session: (raw) => account.session(raw) || undefined,
+    logout: account.logout,
+    account,
     detail: orders.detail,
     completed: orders.completed,
+    dispatchPreview: orders.dispatchPreview,
+    deliverySettings: (user) => {
+      admin(user);
+      return { dispatch_message: repositories.settings.get('delivery_dispatch_message') || defaultDispatchMessage };
+    },
+    deliveryLocations: () => ({ neighborhoods: repositories.delivery.neighborhoods(), streets: repositories.delivery.streets() }),
+    deliveryCustomer: (phone) => {
+      const key = String(phone ?? '').replace(/\D/g, '');
+      check(/^\d{10,11}$/.test(key), 'Informe um telefone com DDD válido.');
+      return repositories.delivery.customer(key) ?? null;
+    },
+    staff: (user, status = 'active') => {
+      admin(user);
+      check(status === 'active' || status === 'inactive', 'Situação de funcionário inválida.');
+      return repositories.users.list(status === 'active' ? 1 : 0);
+    },
     report: days.report,
   };
 }

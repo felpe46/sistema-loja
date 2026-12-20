@@ -6,10 +6,13 @@ import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
 import { BackLink, ErrorMessage, Field, Modal, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, parsePrice, priceInput, time } from '../../domain/format';
+import { DispatchNotice, DispatchOrderButton } from './DispatchOrderButton';
+import type { DispatchResult } from '../../domain/models';
+import { OrderPrintDialog } from './OrderPrintDialog';
 import { ItemForm } from './ItemForm';
 
 type Operation = {
-  type: 'pay' | 'remove' | 'refund' | 'delete' | 'rename';
+  type: 'pay' | 'remove' | 'refund' | 'delete' | 'rename' | 'change';
   order: Order;
   line?: OrderLine;
   payment?: Payment;
@@ -20,41 +23,61 @@ export function OrderDetailPage() {
     { state } = useSession();
   const loader = useCallback((signal: AbortSignal) => shopService.order(Number(id), signal), [id]);
   const resource = useResource(loader, 5000),
+    [printOrder, setPrintOrder] = useState<Order | null>(null),
     [operation, setOperation] = useState<Operation | null>(null),
+    [lastDispatch, setLastDispatch] = useState<DispatchResult | null>(null),
     [editing, setEditing] = useState<{ order: Order; line: OrderLine } | null>(null);
   const order = resource.data,
     admin = state.session?.user?.role === 'admin';
   async function updated(status?: Order['status']) {
     setOperation(null);
-    if (status === 'deleted' || status === 'cancelled') navigate('/pedidos');
+    if (status === 'deleted' || status === 'cancelled') navigate(order?.order_type === 'delivery' ? '/pedidos' : '/pedidos?tipo=local');
     else await resource.refresh(true);
   }
-  const editable = order?.status === 'open' || (admin && order?.status === 'closed');
+  const editable = order?.status === 'open' || (admin && order?.status === 'closed' && !order.dispatched_at);
   return (
     <>
       <PageHeader title={order?.customer || 'Pedido'} eyebrow="Atendimento">
-        <BackLink to={!admin && order?.status === 'closed' ? '/pedidos-finalizados' : '/pedidos'} />
+        {order ? <button type="button" className="btn secondary" onClick={() => setPrintOrder(order)}>Imprimir comanda</button> : null}
+        <BackLink to={!admin && order?.status === 'closed' ? '/pedidos-finalizados' : order?.order_type === 'delivery' ? '/pedidos' : '/pedidos?tipo=local'} />
       </PageHeader>
       <ResourceStatus
         loading={resource.loading && !order}
         error={resource.error}
         retry={resource.refresh}
       />
+      <DispatchNotice result={lastDispatch} />
       {order ? (
         <section className="box order-detail">
           <p className="padded muted">
             Pedido #{order.id} · {time(order.opened)} · Criado por {order.creator_name}
           </p>
+          {order.order_type === 'delivery' ? <div className="delivery-detail padded">
+            <span className="tag">Delivery</span>
+            <dl className="delivery-detail-info">
+              <div><dt>Endereço de entrega</dt><dd>{[order.delivery_address, order.delivery_number].filter(Boolean).join(', ')}</dd>
+                <dd>{[order.delivery_complement, order.delivery_neighborhood].filter(Boolean).join(' · ')}</dd></div>
+              <div><dt>Telefone do cliente</dt><dd>{order.delivery_phone}</dd></div>
+              <div><dt>Forma de pagamento</dt><dd>{order.delivery_payment_method || 'Não informado'}</dd></div>
+              {order.delivery_payment_method === 'Dinheiro' && !!order.delivery_change ?
+                <div><dt>Troco</dt><dd>{money(order.delivery_change)}</dd></div> : null}
+            </dl>
+            {order.status === 'open' && order.delivery_payment_method === 'Dinheiro' ?
+              <button type="button" className="text-btn" onClick={() => setOperation({ type: 'change', order })}>
+                {order.delivery_change ? 'Alterar troco' : 'Adicionar troco'}
+              </button> : null}
+            {order.dispatched_at ? <p className="hint">Despachado em {time(order.dispatched_at)}</p> : null}
+          </div> : null}
           <div className="padded">
             <div className="balance-panel">
               <div>
-                <small>Saldo a receber</small>
-                <strong>{money(order.balance)}</strong>
+                <small>{order.order_type === 'delivery' ? 'Total do pedido' : 'Saldo a receber'}</small>
+                <strong>{money(order.order_type === 'delivery' ? order.total : order.balance)}</strong>
               </div>
               <span className="tag">
-                {
+                {order.dispatched_at && order.status === 'closed' ? 'Despachado' :
                   {
-                    open: 'Em aberto',
+                    open: order.order_type === 'delivery' ? 'Em preparo' : 'Em aberto',
                     closed: 'Finalizado',
                     cancelled: 'Cancelado',
                     deleted: 'Excluído',
@@ -100,10 +123,19 @@ export function OrderDetailPage() {
               </div>
             ))}
             <div className="sum-line">
+              <span>Produtos</span>
+              <b>{money(order.total - (order.lines.length ? order.delivery_fee : 0))}</b>
+            </div>
+            {order.order_type === 'delivery' && order.lines.length ? <div className="sum-line">
+              <span>Taxa de entrega</span>
+              <b>{money(order.delivery_fee)}</b>
+            </div> : null}
+            <div className="sum-line">
               <span>Total do pedido</span>
               <b>{money(order.total)}</b>
             </div>
-            <h2 className="section-head">Pagamentos</h2>
+            {order.order_type !== 'delivery' || order.payments.length > 0 ? <>
+            <h2 className="section-head">{order.order_type === 'delivery' ? 'Pagamentos anteriores' : 'Pagamentos'}</h2>
             {order.payments.length ? (
               order.payments.map((payment) => {
                 const left =
@@ -138,6 +170,7 @@ export function OrderDetailPage() {
             ) : (
               <p className="muted">Nenhum pagamento registrado.</p>
             )}
+            </> : null}
             {order.changes.length ? (
               <details>
                 <summary>Histórico de alterações</summary>
@@ -164,7 +197,10 @@ export function OrderDetailPage() {
                 Excluir pedido
               </button>
             ) : null}
-            {order.status === 'open' ? (
+            {order.order_type === 'delivery' && order.status === 'open' ? <DispatchOrderButton order={order} onDispatched={async (result) => {
+              setLastDispatch(result); await resource.refresh(true);
+            }} /> : null}
+            {order.status === 'open' && order.order_type !== 'delivery' ? (
               <button className="btn primary" onClick={() => setOperation({ type: 'pay', order })}>
                 Registrar pagamento
               </button>
@@ -172,6 +208,7 @@ export function OrderDetailPage() {
           </footer>
         </section>
       ) : null}
+      {printOrder ? <OrderPrintDialog order={printOrder} onClose={() => setPrintOrder(null)} /> : null}
       {editing ? (
         <ItemForm
           name={editing.line.name}
@@ -215,7 +252,8 @@ function OperationForm({
       order.payments.filter((p) => p.reversal_of === payment.id).reduce((sum, p) => sum + p.amount, 0)
     : 0;
   const [amount, setAmount] = useState(
-      type === 'pay' ? priceInput(order.balance) : priceInput(refundable),
+      type === 'pay' ? priceInput(order.balance) : type === 'change'
+        ? priceInput(order.delivery_change ?? 0) : priceInput(refundable),
     ),
     [qty, setQty] = useState('1'),
     [name, setName] = useState(order.customer),
@@ -230,11 +268,13 @@ function OperationForm({
     refund: 'Estornar pagamento',
     delete: 'Excluir pedido',
     rename: 'Editar pedido',
+    change: 'Definir troco',
   };
   async function save(event: FormEvent) {
     event.preventDefault();
     const next: Record<string, string> = {},
       value = parsePrice(amount),
+      changeAmount = type === 'change' && !amount.trim() ? 0 : value,
       quantity = Number(qty);
     if (
       (type === 'pay' || type === 'refund') &&
@@ -247,6 +287,8 @@ function OperationForm({
     )
       next.qty = 'Confira a quantidade a retirar.';
     if (type === 'rename' && !name.trim()) next.name = 'Informe o nome do cliente.';
+    if (type === 'change' && (changeAmount === null || changeAmount > 99999999))
+      next.amount = 'Informe um valor de troco válido.';
     if (
       (type === 'delete' || type === 'refund' || (type === 'remove' && order.payments.length > 0)) &&
       !reason.trim()
@@ -268,6 +310,8 @@ function OperationForm({
       if (type === 'delete') result = await shopService.deleteOrder(order.id, { version, reason });
       if (type === 'rename')
         result = await shopService.updateOrder(order.id, { version, customer: name });
+      if (type === 'change')
+        result = await shopService.updateDeliveryChange(order.id, { version, delivery_change: changeAmount });
       await onSaved(result?.status);
     } catch (problem) {
       setError((problem as Error).message);
@@ -315,6 +359,12 @@ function OperationForm({
               />
             </Field>
           ) : null}
+          {type === 'change' ? (
+            <Field label="Troco (R$)" name="operation-change" error={fields.amount}>
+              <input id="operation-change" inputMode="decimal" value={amount}
+                onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+          ) : null}
           {type === 'remove' ? (
             <>
               <p>{line?.name}</p>
@@ -346,8 +396,9 @@ function OperationForm({
           ) : null}
           {type === 'delete' ? (
             <p>
-              Excluir o pedido de {order.customer}? Os {money(order.paid)} recebidos e ainda não
-              devolvidos serão estornados no movimento atual.
+              Excluir definitivamente o pedido #{order.id} de {order.customer}? Os itens, pagamentos
+              e alterações serão removidos, inclusive dos relatórios anteriores. O número ficará disponível para um novo pedido.
+              Esta ação não pode ser desfeita.
             </p>
           ) : null}
           {needsReason ? (

@@ -7,7 +7,8 @@ function reports() {
   const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
     url === '/api/state'
       ? { day: '2026-12-14', today: '2026-12-14', canClose: false }
-      : { period: url.split('=')[1], days: [], orders: [], payments: [] },
+      : { period: url.split('=')[1], days: [], orders: [], payments: [],
+        sales: { total: 0, cash: 0, pix: 0, card: 0, unclassified: 0, days: [] } },
   ), { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
   render(<MemoryRouter><ReportsPage /></MemoryRouter>);
@@ -72,7 +73,7 @@ it('bloqueia intervalo invertido sem consultar a API com datas inválidas', asyn
   await user.type(from, '13/12/2026');
   expect(await screen.findByRole('alert')).toHaveTextContent('A data Até deve ser igual ou posterior');
   expect(fetchMock).toHaveBeenCalledTimes(calls);
-  await waitFor(() => expect(screen.queryByText('Total recebido')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText('Total vendido')).not.toBeInTheDocument());
 });
 it('impede datas e meses futuros no calendário e na digitação, mantendo hoje permitido', async () => {
   const fetchMock = reports(), user = userEvent.setup();
@@ -106,4 +107,46 @@ it('impede datas e meses futuros no calendário e na digitação, mantendo hoje 
   await user.type(month, '01/2027');
   expect(await screen.findByRole('alert')).toHaveTextContent('Não é permitido selecionar meses futuros');
   expect(fetchMock).toHaveBeenCalledTimes(monthCalls);
+});
+
+it('separa pedidos do balcão e delivery sem somar despachos ao recebido', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(
+    url === '/api/state' ? { day: '2026-12-14', today: '2026-12-14', canClose: false } : {
+      period: '2026-12-14', days: [{ day: '2026-12-14', total: 1000, cash: 0, pix: 1000, card: 0 }],
+      sales: { total: 2400, cash: 1400, pix: 1000, card: 0, unclassified: 0,
+        days: [{ day: '2026-12-14', total: 2400, cash: 1400, pix: 1000, card: 0, unclassified: 0 }] },
+      orders: [
+        { id: 1, customer: 'Cliente balcão', creator_name: 'Ana', order_type: 'local', total: 1000 },
+        { id: 2, customer: 'Cliente delivery', creator_name: 'Beto', order_type: 'delivery', total: 1400,
+          delivery_fee: 400, delivery_neighborhood: 'Centro', delivery_payment_method: 'Dinheiro',
+          dispatched_at: Date.parse('2026-12-14T18:00:00-03:00') },
+      ],
+      payments: [{ id: 3, order_id: 1, customer: 'Cliente balcão', method: 'Pix', amount: 1000,
+        at: Date.parse('2026-12-14T18:00:00-03:00'), operator: 'Ana', order_type: 'local' }],
+    },
+  ), { status: 200 })));
+  render(<MemoryRouter><ReportsPage /></MemoryRouter>);
+  expect(await screen.findByRole('heading', { name: 'Pedidos do delivery' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Pedidos do balcão' })).toBeVisible();
+  expect(screen.getByText(/incluindo R\$\s*4,00 em taxas de entrega/)).toBeVisible();
+  expect(screen.getByText(/Valores sem recebimento registrado entram em Total vendido/)).toBeVisible();
+  expect(screen.getByText('Forma prevista: Dinheiro', { exact: false })).toBeVisible();
+  expect(screen.getByText('Total vendido').closest('.metric')).toHaveTextContent(/R\$\s*24,00/);
+  expect(screen.getByText('Dinheiro', { selector: '.metric small' }).closest('.metric')).toHaveTextContent(/R\$\s*14,00/);
+  expect(screen.getByText('Pix', { selector: '.metric small' }).closest('.metric')).toHaveTextContent(/R\$\s*10,00/);
+  expect(screen.getByText(/Recebido em caixa no período/)).toHaveTextContent(/R\$\s*10,00/);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Recebimentos' }));
+  expect(screen.getByText(/Ana · Balcão/)).toBeVisible();
+  expect(screen.queryByText('Cliente delivery')).not.toBeInTheDocument();
+});
+
+it('mostra orientação em vez de tela branca quando o servidor ainda retorna o relatório antigo', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(
+    url === '/api/state' ? { day: '2026-12-14', today: '2026-12-14', canClose: false }
+      : { period: '2026-12-14', days: [], orders: [], payments: [] },
+  ), { status: 200 })));
+  render(<MemoryRouter><ReportsPage /></MemoryRouter>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('servidor ainda está usando a versão anterior');
+  expect(screen.getByRole('heading', { name: 'Relatórios' })).toBeVisible();
+  expect(screen.queryByText('Total vendido')).not.toBeInTheDocument();
 });

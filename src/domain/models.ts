@@ -3,11 +3,18 @@ export interface User {
   name: string;
   login: string;
   role: 'admin' | 'staff';
+  must_change_password?: boolean;
+  mfa_enabled?: boolean;
+  email?: string;
+  mfa_method?: 'email' | 'totp';
+  needs_mfa_setup?: boolean;
 }
 export interface Session {
   user: User | null;
   setup: boolean;
   local: boolean;
+  expires?: number;
+  idle_expires?: number;
 }
 export interface Product {
   id: number;
@@ -18,6 +25,17 @@ export interface Product {
 export interface OrderSummary {
   id: number;
   customer: string;
+  order_type: 'local' | 'delivery';
+  delivery_phone: string;
+  delivery_address: string;
+  delivery_number: string;
+  delivery_complement: string;
+  delivery_neighborhood: string;
+  delivery_fee: number;
+  delivery_payment_method?: 'Dinheiro' | 'Pix' | 'Cartão' | '';
+  delivery_change?: number;
+  dispatched_at?: number | null;
+  dispatch_message?: string;
   creator: number;
   creator_name: string;
   opened: number;
@@ -41,6 +59,7 @@ export interface OrderLine {
 export interface Payment {
   id: number;
   order_id: number;
+  order_type?: 'local' | 'delivery';
   user_id: number;
   day: string;
   at: number;
@@ -83,11 +102,19 @@ export interface MovementDay {
   pix: number;
   card: number;
 }
+export interface SalesTotals {
+  total: number;
+  cash: number;
+  pix: number;
+  card: number;
+  unclassified: number;
+}
 export interface Report {
   period: string;
   from: string;
   to: string;
   days: MovementDay[];
+  sales: SalesTotals & { days: (SalesTotals & { day: string })[] };
   orders: OrderSummary[];
   payments: Payment[];
 }
@@ -102,4 +129,13 @@ export interface DraftItem {
 export interface MutationResult {
   id?: number;
   status?: OrderSummary['status'];
+}
+
+export interface DispatchPreview {
+  message: string;
+  whatsapp_url: string;
+}
+export interface DispatchResult extends DispatchPreview {
+  id: number;
+  status: 'closed';
 }

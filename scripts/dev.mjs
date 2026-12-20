@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 const api = spawn(process.execPath, ['--watch', 'server.mjs'], {
   stdio: 'inherit',
-  env: { ...process.env, PORT: '3182', COMANDA_HOST: '127.0.0.1', COMANDA_DEV: '1' },
+  env: { ...process.env, PORT: '3182', COMANDA_HOST: '127.0.0.1', COMANDA_DEV: '1', COMANDA_TLS_KEY: '', COMANDA_TLS_CERT: '', COMANDA_CA_CERT: '', COMANDA_LOCAL_TLS_DIR: '' },
 });
 const frontend = spawn(process.execPath, ['node_modules/vite/bin/vite.js'], { stdio: 'inherit' });
 let stopping = false;

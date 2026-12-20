@@ -1,27 +1,36 @@
+import { requestReauthentication } from './reauth';
+let csrfToken = '';
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code?: string,
   ) {
     super(message);
   }
 }
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
   let response: Response;
   try {
     response = await fetch('/api' + path, {
       ...options,
       credentials: 'same-origin',
-      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}), ...options.headers },
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error;
     throw new ApiError('Sem conexão com o servidor. Confira a rede e tente novamente.', 0);
   }
   const body = await response.json();
+  if (typeof body.csrf_token === 'string') csrfToken = body.csrf_token;
   if (!response.ok) {
-    if (response.status === 401 && path != '/login') window.dispatchEvent(new Event('session-expired'));
-    throw new ApiError(body.error || 'Não foi possível concluir a operação.', response.status);
+    if (body.code === 'REAUTH_REQUIRED' && retry) {
+      await requestReauthentication();
+      return request<T>(path, options, false);
+    }
+    if (['PASSWORD_CHANGE_REQUIRED', 'MFA_SETUP_REQUIRED'].includes(body.code)) window.dispatchEvent(new Event('account-restricted'));
+    if (response.status === 401 && !['/login', '/login/mfa', '/recovery'].includes(path)) window.dispatchEvent(new Event('session-expired'));
+    throw new ApiError(body.error || 'Não foi possível concluir a operação.', response.status, body.code);
   }
   return body as T;
 }
@@ -51,4 +60,5 @@ export async function mutate<T>(method: string, path: string, data: unknown): Pr
 }
 export function clearMutationKeys() {
   pendingKeys.clear();
+  csrfToken = "";
 }

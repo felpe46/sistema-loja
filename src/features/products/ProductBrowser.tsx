@@ -12,7 +12,8 @@ export function ProductBrowser({
   compact?: boolean;
 }) {
   const [search, setSearch] = useState(''),
-    [category, setCategory] = useState('');
+    [category, setCategory] = useState(''),
+    [showAll, setShowAll] = useState(false);
   const scroller = useRef<HTMLDivElement>(null),
     navigation = useRef<HTMLDivElement>(null),
     sections = useRef(new Map<string, HTMLElement>()),
@@ -35,21 +36,14 @@ export function ProductBrowser({
           8,
         behavior: 'instant',
       });
-    } else section?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } else if (section) {
+      section.style.scrollMarginTop = ((navigation.current?.offsetHeight ?? 0) + 8) + 'px';
+      section.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
   }
   return (
     <div ref={scroller} className={compact ? 'order-catalog-scroll' : 'menu-page'}>
       <div ref={navigation} className={compact ? 'order-menu-navigation' : 'menu-navigation'}>
-        <select
-          aria-label="Ir para uma categoria"
-          value={categories.includes(category) ? category : ''}
-          onChange={(event) => jump(event.target.value)}
-        >
-          <option value="">Lista de categorias</option>
-          {categories.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
         <label className="search">
           <span aria-hidden="true">⌕</span>
           <input
@@ -59,7 +53,26 @@ export function ProductBrowser({
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        {!compact ? <span className="count">{filtered.length} produtos</span> : null}
+        {categories.length ? (
+          <div className="category-navigation">
+            <div className="category-navigation-head">
+              <strong>Categorias</strong>
+              <button type="button" className="text-btn" aria-expanded={showAll}
+                onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Recolher' : 'Ver todas'}
+              </button>
+            </div>
+            <nav aria-label="Categorias do cardápio"
+              className={'category-navigation-list' + (showAll ? ' expanded' : '')}>
+              {categories.map((name) => (
+                <button type="button" key={name} aria-pressed={category === name}
+                  onClick={() => jump(name)}>
+                  {name}
+                </button>
+              ))}
+            </nav>
+          </div>
+        ) : null}
       </div>
       {categories.map((name, index) => (
         <section

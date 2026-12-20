@@ -35,15 +35,12 @@ export function ReportsPage() {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const report = resource.data,
-    totals = report?.days.reduce(
-      (sum, day) => ({
-        total: sum.total + day.total,
-        cash: sum.cash + day.cash,
-        pix: sum.pix + day.pix,
-        card: sum.card + day.card,
-      }),
-      { total: 0, cash: 0, pix: 0, card: 0 },
-    ) ?? { total: 0, cash: 0, pix: 0, card: 0 };
+    salesReady = !!report?.sales && Array.isArray(report.sales.days),
+    received = report?.days.reduce((sum, day) => sum + day.total, 0) ?? 0,
+    localOrders = report?.orders.filter((order) => order.order_type !== 'delivery') ?? [],
+    deliveryOrders = report?.orders.filter((order) => order.order_type === 'delivery') ?? [],
+    deliveryTotal = deliveryOrders.reduce((sum, order) => sum + order.total, 0),
+    deliveryFees = deliveryOrders.reduce((sum, order) => sum + order.delivery_fee, 0);
   async function prepare() {
     setBusy(true);
     setError('');
@@ -127,12 +124,15 @@ export function ReportsPage() {
         }}
       />
       {!closing ? <ErrorMessage message={error} /> : null}
-      {report ? (
+      {report && !salesReady ? <ErrorMessage
+        message="O servidor ainda está usando a versão anterior do relatório. Reinicie o serviço comanda-loja e atualize esta página."
+      /> : null}
+      {report && salesReady ? (
         <>
           <div className="metrics">
             {(
               [
-                ['total', 'Total recebido'],
+                ['total', 'Total vendido'],
                 ['cash', 'Dinheiro'],
                 ['pix', 'Pix'],
                 ['card', 'Cartão'],
@@ -140,14 +140,22 @@ export function ReportsPage() {
             ).map(([key, label]) => (
               <div className="metric" key={key}>
                 <small>{label}</small>
-                <strong>{money(totals[key])}</strong>
+                <strong>{money(report.sales[key])}</strong>
               </div>
             ))}
+            {report.sales.unclassified !== 0 ? (
+              <div className="metric"><small>Forma não informada</small>
+                <strong>{money(report.sales.unclassified)}</strong></div>
+            ) : null}
           </div>
+          <p className="report-sales-note">
+            Vendas de pedidos finalizados no período. No delivery, a parte sem recebimento registrado
+            usa a forma de pagamento combinada. Recebido em caixa no período: <strong>{money(received)}</strong>.
+          </p>
           {mode === 'month' || activeFrom !== activeTo ? (
             <section className="box report-days">
               <div className="box-top">
-                <h2>Movimento por dia</h2>
+                <h2>Vendas por dia</h2>
               </div>
               {report.days.map((day) => (
                 <button
@@ -160,7 +168,7 @@ export function ReportsPage() {
                   }}
                 >
                   <strong>{dateLabel(day.day)}</strong>
-                  <b>{money(day.total)}</b>
+                  <b>{money(report.sales.days.find((saleDay) => saleDay.day === day.day)?.total ?? 0)}</b>
                 </button>
               ))}
             </section>
@@ -188,21 +196,43 @@ export function ReportsPage() {
               </div>
             </div>
             {tab === 'orders' ? (
-              report.orders.length ? (
-                report.orders.map((order) => (
+              report.orders.length ? <>
+                <div className="report-group-head">
+                  <h3>Pedidos do balcão</h3>
+                  <span>{localOrders.length} pedidos · {money(localOrders.reduce((sum, order) => sum + order.total, 0))}</span>
+                </div>
+                {localOrders.length ? localOrders.map((order) => (
                   <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
                     <div>
                       <strong>{order.customer}</strong>
-                      <small>
-                        #{order.id} · {order.creator_name}
-                      </small>
+                      <small>#{order.id} · {order.creator_name}</small>
                     </div>
                     <b>{money(order.total)}</b>
                   </Link>
-                ))
-              ) : (
-                <Empty title="Nenhum pedido finalizado" />
-              )
+                )) : <p className="report-group-empty">Nenhum pedido do balcão neste período.</p>}
+                <div className="report-group-head">
+                  <h3>Pedidos do delivery</h3>
+                  <span>{deliveryOrders.length} pedidos · {money(deliveryTotal)}</span>
+                </div>
+                {deliveryOrders.length ? <>
+                  <p className="report-group-note">
+                    Valor dos pedidos despachados, incluindo {money(deliveryFees)} em taxas de entrega.
+                    Valores sem recebimento registrado entram em Total vendido pela forma combinada.
+                  </p>
+                  {deliveryOrders.map((order) => (
+                    <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
+                      <div>
+                        <strong>{order.customer}</strong>
+                        <small>#{order.id} · {order.creator_name} · {order.delivery_neighborhood}</small>
+                        <small>Despachado em {time(order.dispatched_at ?? order.finished ?? order.opened)}
+                          {order.delivery_payment_method ? ' · Forma prevista: ' + order.delivery_payment_method : ''}
+                        </small>
+                      </div>
+                      <b>{money(order.total)}</b>
+                    </Link>
+                  ))}
+                </> : <p className="report-group-empty">Nenhum delivery despachado neste período.</p>}
+              </> : <Empty title="Nenhum pedido finalizado" />
             ) : report.payments.length ? (
               report.payments.map((payment) => (
                 <Link className="report-row" key={payment.id} to={'/pedidos/' + payment.order_id}>
@@ -211,7 +241,7 @@ export function ReportsPage() {
                       {payment.customer} · {payment.method}
                     </strong>
                     <small>
-                      {time(payment.at)} · {payment.operator}
+                      {time(payment.at)} · {payment.operator} · {payment.order_type === 'delivery' ? 'Delivery' : 'Balcão'}
                       {payment.amount < 0 ? ' · Estorno' : ''}
                     </small>
                   </div>

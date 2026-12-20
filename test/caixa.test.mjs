@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openStore } from '../store.mjs';
 
-function fixture(t, time = '2026-03-31T22:00:00-03:00') {
+async function fixture(t, time = '2026-03-31T22:00:00-03:00') {
   let now = Date.parse(time);
   const dir = mkdtempSync(path.join(tmpdir(), 'comanda-test-'));
   const file = path.join(dir, 'db.sqlite');
@@ -15,11 +15,12 @@ function fixture(t, time = '2026-03-31T22:00:00-03:00') {
     s.db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const admin = s.setup({ name: 'Gerência', login: 'admin', password: 'senha-apenas-de-teste' });
+  const admin = await s.setup({ name: 'Gerência', login: 'admin', password: 'senha-apenas-de-teste', email: 'admin@example.com' });
   const act = (u, name, data, key = randomUUID()) => s.mutate(u, key, name, data);
-  const employee = act(admin, 'staff', {
+  const employee = await act(admin, 'staff', {
     name: 'Maria',
     login: 'maria',
+    email: 'maria@example.com',
     password: 'senha-apenas-de-teste',
   });
   act(admin, 'product', { name: 'Suco', category: 'Bebidas', price: 1000 });
@@ -42,8 +43,8 @@ function fixture(t, time = '2026-03-31T22:00:00-03:00') {
     now: () => now,
   };
 }
-test('permissões, autoria e preservação de itens ao editar e remover o cardápio', (t) => {
-  const f = fixture(t),
+test('permissões, autoria e preservação de itens ao editar e remover o cardápio', async (t) => {
+  const f = await fixture(t),
     id = f.open();
   assert.equal(f.s.detail(id, f.employee).creator, f.employee.id);
   assert.equal(f.s.state(f.employee).staff.length, 0);
@@ -66,8 +67,8 @@ test('permissões, autoria e preservação de itens ao editar e remover o cardá
   assert.equal(o.total, 4500);
   assert.deepEqual(f.s.state(f.admin).products, []);
 });
-test('repetição de requisição e pagamentos simultâneos com saldo desatualizado', (t) => {
-  const f = fixture(t),
+test('repetição de requisição e pagamentos simultâneos com saldo desatualizado', async (t) => {
+  const f = await fixture(t),
     key = randomUUID(),
     id = f.open();
   f.pay(f.employee, id, 1200, 3000, 'Pix', key);
@@ -77,11 +78,12 @@ test('repetição de requisição e pagamentos simultâneos com saldo desatualiz
   const r = f.s.report(f.admin, '2026-03-31');
   assert.equal(r.payments.length, 2);
   assert.deepEqual([r.days[0].cash, r.days[0].pix, r.days[0].total], [1800, 1200, 3000]);
+  assert.deepEqual([r.sales.cash, r.sales.pix, r.sales.total], [1800, 1200, 3000]);
   assert.equal(r.orders.length, 1);
   assert.deepEqual(new Set(r.payments.map((p) => p.user_id)), new Set([f.employee.id, f.admin.id]));
 });
-test('correções, estorno parcial com motivo e proteção do valor pago', (t) => {
-  const f = fixture(t),
+test('correções, estorno parcial com motivo e proteção do valor pago', async (t) => {
+  const f = await fixture(t),
     id = f.open(),
     line = f.s.detail(id, f.admin).lines[0].id;
   f.pay(f.employee, id, 2000, 3000, 'Cartão');
@@ -97,8 +99,8 @@ test('correções, estorno parcial com motivo e proteção do valor pago', (t) =
   assert.equal(o.changes[0].reason, 'Item devolvido');
   assert.equal(f.s.report(f.admin, '2026-03-31').days[0].card, 1000);
 });
-test('fechamento à 1h entre meses, pagamento parcial e retomada após desligamento', (t) => {
-  const f = fixture(t, '2026-04-01T00:50:00-03:00'),
+test('fechamento à 1h entre meses, pagamento parcial e retomada após desligamento', async (t) => {
+  const f = await fixture(t, '2026-04-01T00:50:00-03:00'),
     id = f.open();
   f.pay(f.employee, id, 1000, 3000);
   f.set('2026-04-01T08:13:00-03:00');
@@ -118,8 +120,8 @@ test('fechamento à 1h entre meses, pagamento parcial e retomada após desligame
   assert.equal(april.days[0].total, 2000);
   assert.equal(april.orders[0].id, id);
 });
-test('fechamento manual exige valores atuais e não fecha novamente à 1h', (t) => {
-  const f = fixture(t, '2026-04-01T00:31:00-03:00'),
+test('fechamento manual exige valores atuais e não fecha novamente à 1h', async (t) => {
+  const f = await fixture(t, '2026-04-01T00:31:00-03:00'),
     id = f.open();
   f.pay(f.employee, id, 1000, 3000);
   assert.throws(() => f.act(f.admin, 'closeDay', { day: '2026-03-31', last: 0 }), /outro lançamento/);
@@ -132,8 +134,8 @@ test('fechamento manual exige valores atuais e não fecha novamente à 1h', (t) 
   assert.equal(f.s.report(f.admin, '2026-04').days[0].closed, null);
 });
 
-test('observações distintas separam itens e funcionário edita quantidade e observação', (t) => {
-  const f = fixture(t);
+test('observações distintas separam itens e funcionário edita quantidade e observação', async (t) => {
+  const f = await fixture(t);
   const id = f.act(f.employee, 'open', {
     customer: 'Ana',
     items: [
@@ -202,9 +204,10 @@ test('observações distintas separam itens e funcionário edita quantidade e ob
   assert.equal(f.s.detail(id, f.employee).status, 'closed');
 });
 
-test('exclusão administrativa estorna apenas o restante e preserva fechamento anterior', (t) => {
-  const f = fixture(t),
+test('exclusão administrativa apaga pedido, pagamentos e reutiliza o número', async (t) => {
+  const f = await fixture(t),
     id = f.open();
+  const survivor = f.open();
   f.pay(f.employee, id, 1000, 3000, 'Pix');
   f.pay(f.employee, id, 2000, 2000, 'Cartão');
   f.act(f.admin, 'refund', { id, payment: 1, amount: 500, reason: 'Devolução parcial' });
@@ -231,28 +234,19 @@ test('exclusão administrativa estorna apenas o restante e preserva fechamento a
     { id, version: o.version, reason: 'Pedido lançado incorretamente' },
     key,
   );
-  const deleted = f.s.detail(id, f.admin);
-  assert.equal(deleted.status, 'deleted');
-  assert.equal(deleted.paid, 0);
-  assert.deepEqual(
-    deleted.payments.filter((p) => p.at === f.now()).map((p) => [p.method, p.amount]),
-    [
-      ['Pix', -500],
-      ['Cartão', -2000],
-    ],
-  );
-  assert.equal(deleted.changes[0].reason, 'Pedido lançado incorretamente');
-  assert.equal(f.s.state(f.employee).orders.length, 0);
-  assert.equal(f.s.report(f.admin, '2026-03-31').days[0].total, 2500);
-  assert.equal(f.s.report(f.admin, '2026-04-01').days[0].total, -2500);
-  assert.throws(
-    () => f.act(f.admin, 'editOrder', { id, version: deleted.version, customer: 'Ana' }),
-    /encerrado/,
-  );
+  assert.throws(() => f.s.detail(id, f.admin), (error) => error.status === 404);
+  for (const table of ['orders', 'payments', 'changes', 'lines'])
+    assert.equal(f.s.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${table === 'orders' ? 'id' : 'order_id'}=?`).get(id).n, 0);
+  assert.deepEqual(f.s.state(f.employee).orders.map((order) => order.id), [survivor]);
+  assert.equal(f.s.report(f.admin, '2026-03-31').days[0].total, 0);
+  assert.equal(f.s.report(f.admin, '2026-04-01').days[0].total, 0);
+  assert.equal(f.open(), id);
+  assert.equal(f.s.detail(survivor, f.admin).status, 'open');
+  assert.deepEqual(f.s.db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
-test('edição administrativa de pedido quitado mantém data e reabre saldo quando necessário', (t) => {
-  const f = fixture(t),
+test('edição administrativa de pedido quitado mantém data e reabre saldo quando necessário', async (t) => {
+  const f = await fixture(t),
     id = f.open();
   f.pay(f.employee, id, 3000, 3000);
   f.set('2026-04-01T10:00:00-03:00');
@@ -278,8 +272,8 @@ test('edição administrativa de pedido quitado mantém data e reabre saldo quan
   assert.equal(o.balance, 1000);
 });
 
-test('banco existente mantém vendas e ignora antigos saldos ao criar, editar e excluir pedidos', (t) => {
-  const f = fixture(t),
+test('banco existente mantém vendas e ignora antigos saldos ao criar, editar e excluir pedidos', async (t) => {
+  const f = await fixture(t),
     previousId = f.open();
   f.pay(f.employee, previousId, 1000, 3000);
   // Reproduz um banco da versão anterior, com controle ativo e saldo zerado.
@@ -319,17 +313,35 @@ test('banco existente mantém vendas e ignora antigos saldos ao criar, editar e 
     act(f.admin, 'deleteOrder', {
       id: previousId, version: previous.version, reason: 'Lançamento incorreto',
     });
-    assert.equal(restarted.detail(previousId, f.admin).paid, 0);
-    assert.equal(restarted.detail(previousId, f.admin).status, 'deleted');
+    assert.throws(() => restarted.detail(previousId, f.admin), (error) => error.status === 404);
     assert.equal(restarted.db.prepare('SELECT stock FROM products WHERE id=1').get().stock, 0);
-    assert.equal(restarted.db.prepare('SELECT count(*) AS count FROM stock_movements').get().count, 1);
+    assert.equal(restarted.db.prepare('SELECT count(*) AS count FROM stock_movements').get().count, 0);
+    assert.equal(act(f.employee, 'open', { customer: 'Novo', items: f.items }).id, previousId);
   } finally {
     restarted.db.close();
   }
 });
 
-test('remoção de funcionário revoga sessões e mantém autoria, valores e conta administrativa', (t) => {
-  const f = fixture(t),
+test('atualização apaga pedidos já marcados como excluídos e reserva seus números', async (t) => {
+  const f = await fixture(t), old = f.open(), current = f.open();
+  f.pay(f.employee, old, 1000, 3000);
+  f.s.db.prepare("UPDATE orders SET status='deleted' WHERE id=?").run(old);
+  f.s.db.prepare("DELETE FROM security_meta WHERE key='permanent_order_deletion_v1'").run();
+  const restarted = openStore(f.file, f.now);
+  try {
+    assert.throws(() => restarted.detail(old, f.admin), (error) => error.status === 404);
+    assert.equal(restarted.detail(current, f.admin).status, 'open');
+    assert.equal(restarted.db.prepare('SELECT count(*) AS n FROM payments WHERE order_id=?').get(old).n, 0);
+    assert.equal(restarted.db.prepare('SELECT id FROM recycled_order_ids').get().id, old);
+    assert.equal(restarted.mutate(f.employee, randomUUID(), 'open', { customer: 'Novo', items: f.items }).id, old);
+    assert.deepEqual(restarted.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    restarted.db.close();
+  }
+});
+
+test('remoção de funcionário revoga sessões e mantém autoria, valores e conta administrativa', async (t) => {
+  const f = await fixture(t),
     id = f.open();
   f.pay(f.employee, id, 3000, 3000);
   const token = f.s.issue(f.employee.id),
@@ -354,7 +366,7 @@ test('remoção de funcionário revoga sessões e mantém autoria, valores e con
     () => f.open(),
     (error) => error.status === 401,
   );
-  assert.throws(
+  await assert.rejects(
     () => f.s.login({ login: 'maria', password: 'senha-apenas-de-teste' }),
     (error) => error.status === 401,
   );
@@ -377,15 +389,15 @@ test('remoção de funcionário revoga sessões e mantém autoria, valores e con
   }
 });
 
-test('migração de contas existentes mantém login e permite remover funcionário após atualização', (t) => {
-  const f = fixture(t),
+test('migração de contas existentes mantém login e permite remover funcionário após atualização', async (t) => {
+  const f = await fixture(t),
     id = f.open();
   const token = f.s.issue(f.employee.id);
   // Reproduz o formato anterior à remoção de funcionários.
   f.s.db.exec('ALTER TABLE users DROP COLUMN active');
   const restarted = openStore(f.file, f.now);
   try {
-    assert.equal(restarted.login({ login: 'maria', password: 'senha-apenas-de-teste' }).id, f.employee.id);
+    assert.equal((await restarted.login({ login: 'maria', password: 'senha-apenas-de-teste' })).id, f.employee.id);
     assert.equal(restarted.session(token).id, f.employee.id);
     restarted.mutate(f.admin, randomUUID(), 'removeStaff', { id: f.employee.id });
     assert.equal(restarted.session(token), undefined);
@@ -395,8 +407,8 @@ test('migração de contas existentes mantém login e permite remover funcionár
   }
 });
 
-test('relatório por intervalo inclui extremos, parcelas e estornos pelo dia de movimento', (t) => {
-  const f = fixture(t, '2026-03-30T22:00:00-03:00'),
+test('relatório por intervalo inclui extremos, parcelas e estornos pelo dia de movimento', async (t) => {
+  const f = await fixture(t, '2026-03-30T22:00:00-03:00'),
     first = f.open();
   f.pay(f.employee, first, 1000, 3000);
   f.set('2026-03-31T22:00:00-03:00');
@@ -416,6 +428,8 @@ test('relatório por intervalo inclui extremos, parcelas e estornos pelo dia de 
   const range = f.s.report(f.admin, { from: '2026-03-31', to: '2026-04-02' });
   assert.deepEqual(range.days.map((day) => day.day), ['2026-04-02', '2026-04-01', '2026-03-31']);
   assert.equal(range.days.reduce((total, day) => total + day.total, 0), 5000);
+  assert.equal(range.sales.total, 6000);
+  assert.deepEqual(range.sales.days.map((day) => day.total), [3000, 0, 3000]);
   assert.equal(range.payments.length, 5);
   assert.equal(range.payments.filter((entry) => entry.amount < 0).length, 1);
   assert.equal(range.payments.every((entry) => entry.customer === 'Ana'), true);
@@ -432,8 +446,8 @@ test('relatório por intervalo inclui extremos, parcelas e estornos pelo dia de 
   );
 });
 
-test('relatório valida datas, ordem do intervalo e meses bissextos', (t) => {
-  const f = fixture(t);
+test('relatório valida datas, ordem do intervalo e meses bissextos', async (t) => {
+  const f = await fixture(t);
   for (const period of [
     { from: '2026-04-02', to: '2026-04-01' },
     { from: '2026-02-29', to: '2026-03-01' },
@@ -446,8 +460,8 @@ test('relatório valida datas, ordem do intervalo e meses bissextos', (t) => {
   assert.equal(f.s.report(f.admin, '2026-02').to, '2026-02-28');
 });
 
-test('relatórios bloqueiam futuro pelo calendário de Maceió e permitem hoje e mês atual', (t) => {
-  const f = fixture(t, '2026-04-01T00:30:00-03:00');
+test('relatórios bloqueiam futuro pelo calendário de Maceió e permitem hoje e mês atual', async (t) => {
+  const f = await fixture(t, '2026-04-01T00:30:00-03:00');
   assert.equal(f.s.state(f.admin).day, '2026-03-31');
   assert.equal(f.s.state(f.admin).today, '2026-04-01');
   assert.equal(f.s.report(f.admin, '2026-04-01').to, '2026-04-01');
@@ -464,8 +478,8 @@ test('relatórios bloqueiam futuro pelo calendário de Maceió e permitem hoje e
   assert.throws(() => f.s.report(f.admin, '2026-04-02'), /futur/);
 });
 
-test('funcionário consulta pedidos quitados de toda a equipe sem editar nem acessar relatórios', (t) => {
-  const f = fixture(t);
+test('funcionário consulta pedidos quitados de toda a equipe sem editar nem acessar relatórios', async (t) => {
+  const f = await fixture(t);
   const createByAdmin = () => f.act(f.admin, 'open', { customer: 'João', items: f.items }).id;
   const first = createByAdmin();
   f.pay(f.admin, first, 3000, 3000);
@@ -478,10 +492,11 @@ test('funcionário consulta pedidos quitados de toda a equipe sem editar nem ace
   f.act(f.admin, 'deleteOrder', { id: deleted, version: 0, reason: 'Lançamento incorreto' });
   f.set('2026-03-31T23:00:00-03:00');
   const second = createByAdmin();
+  assert.equal(second, deleted);
   f.pay(f.admin, second, 3000, 3000);
   assert.deepEqual(f.s.completed().map((order) => order.id), [second, first]);
   assert.equal(f.s.completed().every((order) => order.balance === 0), true);
-  assert.equal(f.s.completed().some((order) => [open, cancelled, deleted].includes(order.id)), false);
+  assert.equal(f.s.completed().some((order) => [open, cancelled].includes(order.id)), false);
   const order = f.s.detail(second, f.employee);
   assert.throws(() => f.act(f.employee, 'editLine', {
     id: second, line: order.lines[0].id, version: order.version, qty: 4, notes: '',
@@ -493,8 +508,38 @@ test('funcionário consulta pedidos quitados de toda a equipe sem editar nem ace
     id: second, payment: order.payments[0].id, amount: 500, reason: 'Teste',
   }), /exclusivo/);
   assert.throws(() => f.s.report(f.employee, '2026-03-31'), /exclusivo/);
-  for (const id of [cancelled, deleted])
-    assert.throws(() => f.s.detail(id, f.employee), (error) => error.status === 403);
+  assert.throws(() => f.s.detail(cancelled, f.employee), (error) => error.status === 403);
   f.act(f.admin, 'refund', { id: second, payment: order.payments[0].id, amount: 500, reason: 'Devolução' });
   assert.deepEqual(f.s.completed().map((entry) => entry.id), [first]);
+});
+
+test('administrador reativa funcionário removido com nova senha e preserva identidade e histórico', async (t) => {
+  const f = await fixture(t), id = f.open(), token = f.s.issue(f.employee.id);
+  f.pay(f.employee, id, 3000, 3000);
+  f.act(f.admin, 'removeStaff', { id: f.employee.id });
+  assert.equal(f.s.staff(f.admin, 'inactive')[0].id, f.employee.id);
+  assert.equal(f.s.staff(f.admin, 'inactive')[0].password, undefined);
+  assert.throws(() => f.s.staff(f.employee, 'inactive'), /exclusivo/);
+  assert.throws(() => f.s.staff(f.admin, 'todos'), /inválida/);
+  const data = { name: 'Outro nome', login: 'MARIA', password: 'nova-senha-de-teste', reactivate: true };
+  assert.throws(() => f.act(f.admin, 'staff', { ...data, reactivate: false }), /lista de usuários inativos/);
+  assert.throws(() => f.act(f.admin, 'staff', { ...data, password: 'curta' }), /senha/);
+  assert.equal(f.s.staff(f.admin, 'inactive').length, 1);
+  assert.equal(f.s.session(token), undefined);
+  const key = randomUUID(), result = await f.act(f.admin, 'staff', data, key);
+  assert.deepEqual(result, { id: f.employee.id, name: 'Maria', login: 'maria', role: 'staff', email: 'maria@example.com', must_change_password: true, mfa_enabled: false, needs_mfa_setup: false, reactivated: true });
+  assert.deepEqual(f.act(f.admin, 'staff', data, key), result);
+  assert.equal(f.s.staff(f.admin, 'inactive').length, 0);
+  assert.equal(f.s.staff(f.admin).length, 2);
+  assert.equal(f.s.db.prepare('SELECT count(*) AS count FROM users').get().count, 2);
+  await assert.rejects(() => f.s.login({ login: 'maria', password: 'senha-apenas-de-teste' }), /incorretos/);
+  assert.equal((await f.s.login({ login: 'maria', password: data.password })).id, f.employee.id);
+  assert.equal(f.s.session(token), undefined);
+  assert.equal(f.s.session(f.s.issue(f.employee.id)).id, f.employee.id);
+  const order = f.s.detail(id, f.admin);
+  assert.equal(order.creator_name, 'Maria');
+  assert.equal(order.payments[0].operator, 'Maria');
+  assert.equal(order.paid, 3000);
+  assert.throws(() => f.act(f.admin, 'staff', data), /já está cadastrado/);
+  assert.throws(() => f.act(f.admin, 'staff', { ...data, login: 'admin' }), /já está cadastrado/);
 });

@@ -5,13 +5,27 @@ export function reportQuery(url) {
   check(!(range && params.has('period')), 'Escolha período ou intervalo, sem combinar os filtros.');
   return range ? { from: params.get('from'), to: params.get('to') } : params.get('period');
 }
-export async function resourceRoutes({ req, url, user, store, body, json }) {
+export async function resourceRoutes({ req, url, user, store, body, json, context = {} }) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1);
   const [resource, idValue, child, childId, operation] = parts;
   const id = Number(idValue),
     childNumber = Number(childId),
     method = req.method;
   if (method === 'GET') {
+    if (resource === 'delivery-settings' && parts.length === 1) {
+      json(200, store.deliverySettings(user)); return true;
+    }
+    if (resource === 'orders' && parts.length === 3 && child === 'dispatch') {
+      json(200, store.dispatchPreview(id, user)); return true;
+    }
+    if (resource === 'delivery-locations' && parts.length === 1) {
+      json(200, store.deliveryLocations());
+      return true;
+    }
+    if (resource === 'delivery-customer' && parts.length === 1) {
+      json(200, { customer: store.deliveryCustomer(url.searchParams.get('phone')) });
+      return true;
+    }
     if (resource === 'products' && parts.length === 1) {
       json(200, store.state(user).products);
       return true;
@@ -34,8 +48,7 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
       return true;
     }
     if (resource === 'staff' && parts.length === 1) {
-      admin(user);
-      json(200, store.state(user).staff);
+      json(200, store.staff(user, url.searchParams.get('status') ?? 'active'));
       return true;
     }
     if (resource === 'reports') {
@@ -45,11 +58,20 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
     return false;
   }
   let action;
+  if (resource === 'delivery-settings' && parts.length === 1 && method === 'PATCH') action = 'saveDispatchMessage';
+  if (resource === 'orders' && parts.length === 3 && child === 'dispatch' && method === 'POST') action = 'dispatch';
+  if (resource === 'delivery-neighborhoods' && parts.length === 1 && method === 'POST') action = 'saveNeighborhood';
+  if (resource === 'delivery-neighborhoods' && parts.length === 2 && method === 'PATCH') action = 'saveNeighborhood';
+  if (resource === 'delivery-neighborhoods' && parts.length === 2 && method === 'DELETE') action = 'removeNeighborhood';
+  if (resource === 'delivery-streets' && parts.length === 1 && method === 'POST') action = 'saveStreet';
+  if (resource === 'delivery-streets' && parts.length === 2 && method === 'PATCH') action = 'saveStreet';
+  if (resource === 'delivery-streets' && parts.length === 2 && method === 'DELETE') action = 'removeStreet';
   if (resource === 'products' && parts.length === 1 && method === 'POST') action = 'product';
   if (resource === 'products' && parts.length === 2 && method === 'PATCH') action = 'product';
   if (resource === 'products' && parts.length === 2 && method === 'DELETE') action = 'removeProduct';
   if (resource === 'orders' && parts.length === 1 && method === 'POST') action = 'open';
   if (resource === 'orders' && parts.length === 2 && method === 'PATCH') action = 'editOrder';
+  if (resource === 'orders' && parts.length === 3 && child === 'change' && method === 'PATCH') action = 'setDeliveryChange';
   if (resource === 'orders' && parts.length === 2 && method === 'DELETE') action = 'deleteOrder';
   if (resource === 'orders' && parts.length === 3 && child === 'items' && method === 'POST')
     action = 'add';
@@ -76,6 +98,6 @@ export async function resourceRoutes({ req, url, user, store, body, json }) {
   if (action === 'removeStaff') data.id = id;
   if (child === 'items' && childId) data.line = childNumber;
   if (child === 'payments' && childId) data.payment = childNumber;
-  json(200, store.mutate(user, req.headers['idempotency-key'], action, data));
+  json(200, await store.mutate(user, req.headers['idempotency-key'], action, data, context));
   return true;
 }

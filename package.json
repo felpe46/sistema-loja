@@ -16,6 +16,9 @@
     "test": "\"$npm_node_execpath\" --test test/*.test.mjs && \"$npm_node_execpath\" node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
+    "nodemailer": "^10.6.8",
+    "otpauth": "^9.6.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

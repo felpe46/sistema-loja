@@ -1,12 +1,19 @@
+import { purgeOrder } from './order-purge.mjs';
+
 export function createRepositories({ get, all, run }) {
   const users = {
     find: (id) => get('SELECT id,role,active FROM users WHERE id=?', id),
+    upgrade: (id, hash) => run('UPDATE users SET password=? WHERE id=?', hash, id),
     findLogin: (login) => get('SELECT * FROM users WHERE login=?', login),
     admin: () => get("SELECT id FROM users WHERE role='admin'"),
     add: (name, login, password, role) =>
       run('INSERT INTO users(name,login,password,role) VALUES(?,?,?,?)', name, login, password, role)
         .lastInsertRowid,
-    list: () => all('SELECT id,name,login,role FROM users WHERE active=1 ORDER BY id'),
+    list: (active = 1) => all('SELECT id,name,login,role,email FROM users WHERE active=? ORDER BY id', active)
+      .map(({ email, ...user }) => ({ ...user, ...(email ? { email } : {}) })),
+    reactivate: (id, password) => run(
+      "UPDATE users SET password=?,active=1 WHERE id=? AND role='staff' AND active=0", password, id,
+    ).changes,
     remove: (id) => run("UPDATE users SET active=0 WHERE id=? AND role='staff' AND active=1", id).changes,
     revoke: (id) => run('DELETE FROM sessions WHERE user_id=?', id),
     purge: (now) => run('DELETE FROM sessions WHERE expires<=?', now),
@@ -56,14 +63,14 @@ export function createRepositories({ get, all, run }) {
       ),
   };
   const orders = {
-    summary: (id) => get('SELECT *,total-paid AS balance FROM summaries WHERE id=?', id),
+    summary: (id) => get("SELECT *,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance FROM summaries WHERE id=?", id),
     open: () =>
       all(
-        "SELECT *,total-paid AS balance FROM summaries WHERE status='open' ORDER BY opened DESC,id DESC",
+        "SELECT *,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance FROM summaries WHERE status='open' ORDER BY opened DESC,id DESC",
       ),
     completed: () =>
       all(
-        "SELECT *,total-paid AS balance FROM summaries WHERE status='closed' ORDER BY finished DESC,id DESC",
+        "SELECT *,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance FROM summaries WHERE status='closed' ORDER BY finished DESC,id DESC",
       ),
     closed: (from, to) =>
       all(
@@ -83,9 +90,16 @@ export function createRepositories({ get, all, run }) {
         id,
       ),
     participated: (id, user) => get('SELECT id FROM payments WHERE order_id=? AND user_id=?', id, user),
-    create: (customer, user, at) =>
-      run('INSERT INTO orders(customer,creator,opened) VALUES(?,?,?)', customer, user, at)
-        .lastInsertRowid,
+    create: (customer, user, at, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change) => {
+      const available = get('SELECT id FROM recycled_order_ids ORDER BY id LIMIT 1')?.id ?? null;
+      const id = run(`INSERT INTO orders(id,customer,creator,opened,order_type,delivery_phone,delivery_address,
+        delivery_number,delivery_complement,delivery_neighborhood,delivery_fee,delivery_payment_method,delivery_change) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      available, customer, user, at, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change)
+        .lastInsertRowid;
+      if (available !== null) run('DELETE FROM recycled_order_ids WHERE id=?', available);
+      return id;
+    },
+    purge: (id) => purgeOrder({ get, all, run }, id),
     addLine: (id, product, name, price, qty, notes) =>
       run(
         'INSERT INTO lines(order_id,product,name,price,qty,notes) VALUES(?,?,?,?,?,?) ON CONFLICT(order_id,product,name,price,notes) DO UPDATE SET qty=qty+excluded.qty',
@@ -110,6 +124,7 @@ export function createRepositories({ get, all, run }) {
     replaceLine: (id, qty, notes) => run('UPDATE lines SET qty=?,notes=? WHERE id=?', qty, notes, id),
     increaseLine: (id, qty) => run('UPDATE lines SET qty=qty+? WHERE id=?', qty, id),
     rename: (id, name) => run('UPDATE orders SET customer=? WHERE id=?', name, id),
+    setDeliveryChange: (id, change) => run('UPDATE orders SET delivery_change=? WHERE id=?', change, id),
     status: (id, status, at, day) =>
       run(
         'UPDATE orders SET version=version+1,status=?,finished=?,finish_day=? WHERE id=?',
@@ -118,6 +133,8 @@ export function createRepositories({ get, all, run }) {
         day,
         id,
       ),
+    dispatch: (id, message, at, day) => run(`UPDATE orders SET status='closed',version=version+1,
+      finished=?,finish_day=?,dispatched_at=?,dispatch_message=? WHERE id=?`, at, day, at, message, id),
     log: (id, user, at, description, reason = null) =>
       run(
         'INSERT INTO changes(order_id,user_id,at,description,reason) VALUES(?,?,?,?,?)',
@@ -154,15 +171,45 @@ export function createRepositories({ get, all, run }) {
       ),
     periodPayments: (from, to) =>
       all(
-        'SELECT p.*,o.customer,u.name AS operator FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=p.user_id WHERE p.day BETWEEN ? AND ? ORDER BY p.at DESC,p.id DESC',
+        'SELECT p.*,o.customer,o.order_type,u.name AS operator FROM payments p JOIN orders o ON o.id=p.order_id JOIN users u ON u.id=p.user_id WHERE p.day BETWEEN ? AND ? ORDER BY p.at DESC,p.id DESC',
         from,
         to,
       ),
+    salePayments: (from, to) => all(`SELECT p.order_id,p.method,sum(p.amount) AS amount
+      FROM payments p JOIN orders o ON o.id=p.order_id
+      WHERE o.status='closed' AND o.finish_day BETWEEN ? AND ?
+      GROUP BY p.order_id,p.method`, from, to),
   };
   const requests = {
     find: (user, key) => get('SELECT * FROM requests WHERE user_id=? AND key=?', user, key),
     save: (user, key, signature, result) =>
       run('INSERT INTO requests VALUES(?,?,?,?)', user, key, signature, JSON.stringify(result)),
   };
-  return { users, products, days, orders, requests };
+  const delivery = {
+    customer: (phone) => get('SELECT * FROM delivery_customers WHERE phone=?', phone),
+    saveCustomer: (customer) => run(`INSERT INTO delivery_customers(phone,name,neighborhood_id,neighborhood,address,number,complement)
+      VALUES(?,?,?,?,?,?,?) ON CONFLICT(phone) DO UPDATE SET
+      name=excluded.name,neighborhood_id=excluded.neighborhood_id,
+      neighborhood=excluded.neighborhood,address=excluded.address,
+      number=excluded.number,complement=excluded.complement`,
+      customer.phone, customer.name, customer.neighborhood_id, customer.neighborhood,
+      customer.address, customer.number, customer.complement),
+    neighborhoods: () => all('SELECT id,name,delivery_fee FROM delivery_neighborhoods ORDER BY name COLLATE NOCASE'),
+    streets: () => all('SELECT id,neighborhood_id,name FROM delivery_streets ORDER BY name COLLATE NOCASE'),
+    neighborhood: (id) => get('SELECT * FROM delivery_neighborhoods WHERE id=?', id),
+    street: (id) => get('SELECT * FROM delivery_streets WHERE id=?', id),
+    neighborhoodByName: (name) => get('SELECT id FROM delivery_neighborhoods WHERE name=? COLLATE NOCASE', name),
+    streetByName: (neighborhood, name) => get('SELECT id FROM delivery_streets WHERE neighborhood_id=? AND name=? COLLATE NOCASE', neighborhood, name),
+    addNeighborhood: (name, fee) => run('INSERT INTO delivery_neighborhoods(name,delivery_fee) VALUES(?,?)', name, fee).lastInsertRowid,
+    renameNeighborhood: (id, name, fee) => run('UPDATE delivery_neighborhoods SET name=?,delivery_fee=? WHERE id=?', name, fee, id),
+    removeNeighborhood: (id) => { run('DELETE FROM delivery_streets WHERE neighborhood_id=?', id); run('DELETE FROM delivery_neighborhoods WHERE id=?', id); },
+    addStreet: (id, name) => run('INSERT INTO delivery_streets(neighborhood_id,name) VALUES(?,?)', id, name).lastInsertRowid,
+    renameStreet: (id, name) => run('UPDATE delivery_streets SET name=? WHERE id=?', name, id),
+    removeStreet: (id) => run('DELETE FROM delivery_streets WHERE id=?', id),
+  };
+  const settings = {
+    get: (key) => get('SELECT value FROM app_settings WHERE key=?', key)?.value,
+    set: (key, value) => run('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, value),
+  };
+  return { users, products, days, orders, requests, delivery, settings };
 }

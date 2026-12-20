@@ -1,5 +1,7 @@
 import { request, mutate } from './http';
 import type {
+  DispatchPreview,
+  DispatchResult,
   Session,
   User,
   ShopState,
@@ -9,24 +11,57 @@ import type {
   MutationResult,
   Report,
 } from '../domain/models';
+export interface LoginResult { user?: User; requires_mfa?: boolean; challenge?: string; mfa_method?: 'email' | 'totp'; }
+export interface DeliveryLocations {
+  neighborhoods: { id: number; name: string; delivery_fee: number }[];
+  streets: { id: number; neighborhood_id: number; name: string }[];
+}
+export interface DeliveryCustomer {
+  phone: string;
+  name: string;
+  neighborhood_id: number | null;
+  neighborhood: string;
+  address: string;
+  number: string;
+  complement: string;
+}
 export const authService = {
   session: () => request<Session>('/session'),
   login: (login: string, password: string) =>
-    request<{ user: User }>('/login', { method: 'POST', body: JSON.stringify({ login, password }) }),
-  setup: (name: string, login: string, password: string) =>
+    request<LoginResult>('/login', { method: 'POST', body: JSON.stringify({ login, password }) }),
+  setup: (name: string, login: string, password: string, email?: string) =>
     request<{ user: User }>('/setup', {
       method: 'POST',
-      body: JSON.stringify({ name, login, password }),
+      body: JSON.stringify({ name, login, password, ...(email ? { email } : {}) }),
     }),
+  completeMfa: (challenge: string, code: string) => request<{ user: User }>('/login/mfa', { method: 'POST', body: JSON.stringify({ challenge, code }) }),
+  recover: (data: unknown) => request<{ sent: boolean; email: string; message: string; expires: number }>('/recovery', { method: 'POST', body: JSON.stringify(data) }),
+  validateReset: (token: string, signal?: AbortSignal) => request<{ expires: number }>('/recovery/validate', { method: 'POST', body: JSON.stringify({ token }), signal }),
+  resetPassword: (token: string, newPassword: string, confirmPassword: string) => request<{ message: string }>('/recovery/reset', { method: 'POST', body: JSON.stringify({ token, newPassword, confirmPassword }) }),
+  activity: () => request('/security/activity', { method: 'POST', body: '{}' }),
   logout: () => request('/logout', { method: 'POST', body: '{}' }),
 };
 export const shopService = {
+  deliverySettings: (signal?: AbortSignal) => request<{ dispatch_message: string }>('/delivery-settings', { signal }),
+  saveDispatchMessage: (dispatch_message: string) => mutate<{ dispatch_message: string }>('PATCH', '/delivery-settings', { dispatch_message }),
+  dispatchPreview: (id: number, signal?: AbortSignal) => request<DispatchPreview>('/orders/' + id + '/dispatch', { signal }),
+  dispatch: (id: number, version: number) => mutate<DispatchResult>('POST', '/orders/' + id + '/dispatch', { version }),
+  deliveryLocations: (signal?: AbortSignal) => request<DeliveryLocations>('/delivery-locations', { signal }),
+  deliveryCustomer: (phone: string) =>
+    request<{ customer: DeliveryCustomer | null }>('/delivery-customer?phone=' + encodeURIComponent(phone)),
+  saveNeighborhood: (id: number | null, name: string, delivery_fee: number) =>
+    mutate<MutationResult>(id ? 'PATCH' : 'POST', '/delivery-neighborhoods' + (id ? '/' + id : ''), { name, delivery_fee }),
+  removeNeighborhood: (id: number) => mutate('DELETE', '/delivery-neighborhoods/' + id, {}),
+  saveStreet: (id: number | null, neighborhood_id: number, name: string) =>
+    mutate<MutationResult>(id ? 'PATCH' : 'POST', '/delivery-streets' + (id ? '/' + id : ''), { neighborhood_id, name }),
+  removeStreet: (id: number) => mutate('DELETE', '/delivery-streets/' + id, {}),
   state: (signal?: AbortSignal) => request<ShopState>('/state', { signal }),
   products: (signal?: AbortSignal) => request<Product[]>('/products', { signal }),
   order: (id: number, signal?: AbortSignal) => request<Order>('/orders/' + id, { signal }),
   completedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=closed', { signal }),
-  createOrder: (data: unknown) => mutate<MutationResult>('POST', '/orders', data),
+  createOrder: (data: unknown) => mutate<{ id: number }>('POST', '/orders', data),
   updateOrder: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id, data),
+  updateDeliveryChange: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id + '/change', data),
   deleteOrder: (id: number, data: unknown) => mutate<MutationResult>('DELETE', '/orders/' + id, data),
   addItems: (id: number, data: unknown) =>
     mutate<MutationResult>('POST', '/orders/' + id + '/items', data),
@@ -43,7 +78,8 @@ export const shopService = {
     mutate<MutationResult>(id ? 'PATCH' : 'POST', id ? '/products/' + id : '/products', data),
   deleteProduct: (id: number) => mutate<MutationResult>('DELETE', '/products/' + id, {}),
   staff: () => request<User[]>('/staff'),
-  addStaff: (data: unknown) => mutate<User>('POST', '/staff', data),
+  removedStaff: (signal?: AbortSignal) => request<User[]>('/staff?status=inactive', { signal }),
+  addStaff: (data: unknown) => mutate<User & { reactivated?: boolean }>('POST', '/staff', data),
   removeStaff: (id: number) => mutate<Record<string, never>>('DELETE', '/staff/' + id, {}),
   report: (period: string | { from: string; to: string }, signal?: AbortSignal) =>
     request<Report>('/reports?' + new URLSearchParams(

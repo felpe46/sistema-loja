@@ -1,6 +1,7 @@
 import { admin, check } from '../domain/validation.mjs';
 import { cutoff, dayKey, naturalDay } from '../domain/business-day.mjs';
 import { reportPeriod } from '../domain/report-period.mjs';
+import { summarizeSales } from '../domain/sales-report.mjs';
 export function createBusinessDay(repository, orders, clock) {
   function active(now) {
     const day = naturalDay(now),
@@ -25,10 +26,13 @@ export function createBusinessDay(repository, orders, clock) {
   function report(user, period) {
     admin(user);
     const range = reportPeriod(period, dayKey(new Date(clock())));
+    const days = repository.totals(range.from, range.to);
+    const finished = orders.closed(range.from, range.to);
     return {
       ...range,
-      days: repository.totals(range.from, range.to),
-      orders: orders.closed(range.from, range.to),
+      days,
+      sales: summarizeSales(days, finished, orders.salePayments(range.from, range.to)),
+      orders: finished,
       payments: orders.periodPayments(range.from, range.to),
     };
   }
