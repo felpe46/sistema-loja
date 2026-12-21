@@ -39,8 +39,8 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
     }
     if (resource === 'orders' && parts.length === 1) {
       const status = url.searchParams.get('status');
-      check(status === null || status === 'open' || status === 'closed', 'Status de pedido inválido.');
-      json(200, status === 'closed' ? store.completed() : store.state(user).orders);
+      check(status === null || status === 'open' || status === 'closed' || status === 'dispatched', 'Status de pedido inválido.');
+      json(200, status === 'closed' ? store.completed() : status === 'dispatched' ? store.dispatched() : store.state(user).orders);
       return true;
     }
     if (resource === 'orders' && parts.length === 2) {

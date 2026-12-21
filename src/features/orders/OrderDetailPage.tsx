@@ -50,7 +50,7 @@ export function OrderDetailPage() {
       {order ? (
         <section className="box order-detail">
           <p className="padded muted">
-            Pedido #{order.id} · {time(order.opened)} · Criado por {order.creator_name}
+            Pedido #{order.order_number ?? order.id} · {time(order.opened)} · Criado por {order.creator_name}
           </p>
           {order.order_type === 'delivery' ? <div className="delivery-detail padded">
             <span className="tag">Delivery</span>
@@ -396,7 +396,7 @@ function OperationForm({
           ) : null}
           {type === 'delete' ? (
             <p>
-              Excluir definitivamente o pedido #{order.id} de {order.customer}? Os itens, pagamentos
+              Excluir definitivamente o pedido #{order.order_number ?? order.id} de {order.customer}? Os itens, pagamentos
               e alterações serão removidos, inclusive dos relatórios anteriores. O número ficará disponível para um novo pedido.
               Esta ação não pode ser desfeita.
             </p>

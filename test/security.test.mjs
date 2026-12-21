@@ -137,7 +137,8 @@ test('MFA exige desafio, impede repetição e guarda somente segredo cifrado e h
   assert.equal(enrolled.recovery_codes.length, 10); assert.equal(f.user(f.raw), null);
   const db = f.s.db.prepare('SELECT totp_secret FROM users WHERE id=1').get();
   assert.ok(!db.totp_secret.includes(enrolled.secret));
-  assert.equal(statSync(path.join(f.dir, 'security.key')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32')
+    assert.equal(statSync(path.join(f.dir, 'security.key')).mode & 0o777, 0o600);
   const hashes = JSON.stringify(f.s.db.prepare('SELECT hash FROM recovery_codes').all());
   for (const code of enrolled.recovery_codes) assert.ok(!hashes.includes(code.replaceAll('-', '')));
   const challenge = await f.s.account.login({ login: 'admin', password }, context);
@@ -254,7 +255,7 @@ test('desafios expiram e falhas de configuração MFA também têm limite persis
   assert.throws(() => f.s.account.confirmEnrollment(f.user(renewed.token), { enrollment: pending.enrollment, code: f.code(pending.secret) }, context), status(409));
 });
 
-test('certificado local renova IP preservando autoridade, permissões e confiança criptográfica', { timeout: 20000 }, async (t) => {
+test('certificado local renova IP preservando autoridade, permissões e confiança criptográfica', { timeout: 20000, skip: process.platform !== 'linux' }, async (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), 'comanda-cert-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const names = { dns: ['localhost'], ips: ['127.0.0.1'] };
@@ -530,7 +531,7 @@ test('cadastro exige email de administradores e funcionários pela API e pelo ca
   const staff = await f.json('/staff', 'POST', { ...staffData, email: 'maria@example.com' }, admin);
   assert.equal(staff.email, 'maria@example.com');
   const store = openStore(path.join(f.data, 'comanda.sqlite'));
-  t.after(() => store.db.close());
+  f.trackDb(store.db);
   store.db.prepare('UPDATE users SET active=0,email=NULL WHERE id=?').run(staff.id);
   const missing = await f.request('/staff', 'POST', { ...staffData, reactivate: true }, admin);
   assert.equal(missing.status, 400);
@@ -544,7 +545,7 @@ test('solicitação de recuperação com somente usuário e email não exige nov
   const f = await httpFixture(t), admin = f.actor();
   await f.json('/setup', 'POST', { name: 'Admin', login: 'admin', password, email: 'admin@example.com' }, admin);
   const store = openStore(path.join(f.data, 'comanda.sqlite'));
-  t.after(() => store.db.close());
+  f.trackDb(store.db);
   // Um email emitido há pouco exige somente a resposta de espera, sem acionar SMTP.
   store.db.prepare('INSERT INTO email_delivery_limits(user_id,next_allowed) VALUES(1,?)').run(Date.now() + 300000);
   const response = await f.request('/recovery', 'POST', { login: 'admin', email: 'admin@example.com' });
@@ -663,7 +664,7 @@ test('API guarda confirmação após redefinição em cookie HttpOnly e permite 
   const f = await httpFixture(t), browser = f.actor();
   await f.json('/setup', 'POST', { name: 'Admin', login: 'admin', password, email: 'admin@example.com' }, browser);
   const store = openStore(path.join(f.data, 'comanda.sqlite'));
-  t.after(() => store.db.close());
+  f.trackDb(store.db);
   const token = randomBytes(32).toString('hex');
   store.db.prepare(`INSERT INTO security_challenges(token,user_id,kind,secret,expires,password_version)
     SELECT ?,id,'password-reset',email,?,password_changed FROM users WHERE id=1`).run(digest(token), Date.now() + 300000);

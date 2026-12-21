@@ -1,4 +1,5 @@
 dados/
+dados-dev/
 node_modules/
 *.sqlite*
 dist/

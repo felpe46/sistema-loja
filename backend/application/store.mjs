@@ -158,6 +158,7 @@ export function createStore({ database, repositories, securityRepository, securi
     account,
     detail: orders.detail,
     completed: orders.completed,
+    dispatched: () => orders.dispatched(tick()),
     dispatchPreview: orders.dispatchPreview,
     deliverySettings: (user) => {
       admin(user);

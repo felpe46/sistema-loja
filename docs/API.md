@@ -69,10 +69,11 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 | --- | --- | --- | --- |
 | GET /orders | — | Pedidos abertos | Autenticado |
 | GET /orders?status=closed | — | Pedidos quitados ou despachados, do mais recente para o mais antigo | Autenticado |
+| GET /orders?status=dispatched | — | Pedidos despachados no dia de movimento atual (virada às 1h) | Autenticado |
 | GET /orders/:id | — | Detalhes | Abertos e quitados para a equipe. Cancelados para administrador ou participante; excluídos retornam 404 |
-| POST /orders | {customer,items:[{product,price,qty,notes}],order_type?,delivery_payment_method?,delivery_change?} | {id} | Autenticado |
+| POST /orders | {customer,items:[{product,price,qty,notes}],order_type?,delivery_payment_method?,delivery_change?} | {id,order_number} | Autenticado |
 | GET /orders/:id/dispatch | — | {message,whatsapp_url} para confirmação | Autenticado |
-| POST /orders/:id/dispatch | {version} | {id,status,message,whatsapp_url} | Autenticado; `message` de versões antigas recebe 409 |
+| POST /orders/:id/dispatch | {version} | {id,order_number,status,message,whatsapp_url} | Autenticado; `message` de versões antigas recebe 409 |
 | GET /delivery-settings | — | {dispatch_message} | Administrador |
 | PATCH /delivery-settings | {dispatch_message} | {dispatch_message} | Administrador |
 | GET /delivery-locations | — | {neighborhoods,streets} | Autenticado |
@@ -101,11 +102,11 @@ A taxa `delivery_fee` é um valor inteiro em centavos, igual a zero para entrega
 
 O delivery identifica o cadastro pelo telefone com DDD, normalizado para 10 ou 11 dígitos. A consulta retorna o nome e o endereço do último pedido desse telefone para facilitar uma nova entrega. Um novo pedido atualiza esse cadastro após a gravação completa. O aviso de pedidos abertos com o mesmo nome aparece somente para pedidos de retirada.
 
-Funcionários consultam os pedidos quitados ou despachados pela tela **Pedidos Finalizados**, inclusive os atendidos por outros membros da equipe. Na aba **Delivery** da tela de pedidos, os pedidos em preparo aparecem em **Pedidos feitos** e os despachados em uma seção separada logo abaixo. A listagem de **Pedidos Finalizados** não contém pedidos abertos, cancelados ou excluídos. As consultas de detalhes não liberam edição de pedidos quitados, estornos, exclusão nem relatórios para funcionários. O filtro `status` aceita apenas `open` e `closed`; outros valores retornam 400.
+Funcionários consultam os pedidos quitados ou despachados pela tela **Pedidos Finalizados**, inclusive os atendidos por outros membros da equipe. Na aba **Delivery** da tela de pedidos, os pedidos em preparo aparecem em **Pedidos feitos** e os despachados no dia de movimento atual em uma seção separada logo abaixo. Às 1h, a seção começa vazia; os pedidos anteriores continuam em **Pedidos Finalizados** e nos relatórios. A listagem de **Pedidos Finalizados** não contém pedidos abertos, cancelados ou excluídos. As consultas de detalhes não liberam edição de pedidos quitados, estornos, exclusão nem relatórios para funcionários. O filtro `status` aceita `open`, `closed` e `dispatched`; outros valores retornam 400.
 
 Nome do cliente tem até 80 caracteres e observação até 500. Quantidade de inclusão é de 1 a 999, com no máximo 200 itens por requisição. O preço informado deve coincidir com o cadastro ativo. Itens existentes conservam o preço histórico. Observações diferentes geram linhas distintas.
 
-Edição e exclusão enviam a versão obtida na última consulta. Redução após recebimento exige motivo. Se o novo total ficar abaixo do recebido, é necessário estornar o excedente primeiro. A exclusão é permitida ao administrador autenticado, sem exigir nova confirmação de identidade. Ela exige motivo e versão atual e remove permanentemente pedido, itens, pagamentos e alterações. A consulta posterior retorna 404. O ID excluído fica disponível para reutilização no próximo pedido; números anteriores ainda disponíveis são usados primeiro. Os totais de relatórios anteriores são recalculados sem os pagamentos excluídos. A auditoria de segurança registra a ação, sem guardar os dados do pedido.
+Edição e exclusão enviam a versão obtida na última consulta. Redução após recebimento exige motivo. Se o novo total ficar abaixo do recebido, é necessário estornar o excedente primeiro. A exclusão é permitida ao administrador autenticado, sem exigir nova confirmação de identidade. Ela exige motivo e versão atual e remove permanentemente pedido, itens, pagamentos e alterações. A consulta posterior retorna 404. O ID interno excluído fica disponível para reutilização; o número exibido pertence ao dia de movimento e reinicia em 1 na virada das 1h. Os totais de relatórios anteriores são recalculados sem os pagamentos excluídos. A auditoria de segurança registra a ação, sem guardar os dados do pedido.
 
 O despacho exige delivery aberto com itens, total positivo e `version` atual. A operação é transacional e idempotente, fecha o pedido, grava `dispatched_at`, `dispatch_message` e o histórico. A interface não abre o WhatsApp, não mostra link de mensagem e não envia mensagem ao cliente. Uma aba antiga que enviar `message` recebe 409 com orientação para atualizar a página; a operação não despacha o pedido. Pedidos despachados ficam somente para consulta. O link ainda existe na resposta da API por compatibilidade, mas não aparece no detalhe do pedido.
 

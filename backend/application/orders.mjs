@@ -81,13 +81,13 @@ export function createOrders(repository, products, delivery, settings) {
         complement = (data.delivery_complement ?? '').trim();
       }
       const customer = field(data.customer, 'nome do cliente');
-      const id = repository.create(customer, user.id, now, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change);
+      const id = repository.create(customer, user.id, now, day, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change);
       addItems(id, data.items);
       if (type === 'delivery') delivery.saveCustomer({
         phone: phoneKey, name: customer, neighborhood_id: areaId, neighborhood,
         address, number, complement,
       });
-      return { id };
+      return { id, order_number: repository.summary(id).order_number };
     }
     const order = summary(data.id);
     const log = (description, reason = null) =>
@@ -101,7 +101,7 @@ export function createOrders(repository, products, delivery, settings) {
       const notification = dispatchNotification(order, settings.get('delivery_dispatch_message') || defaultDispatchMessage);
       repository.dispatch(order.id, notification.message, now, day);
       log('Pedido de delivery despachado');
-      return { id: order.id, status: 'closed', ...notification };
+      return { id: order.id, order_number: order.order_number, status: 'closed', ...notification };
     }
     if (action === 'deleteOrder') {
       admin(user);
@@ -213,5 +213,6 @@ export function createOrders(repository, products, delivery, settings) {
     );
     return { id: order.id, status };
   }
-  return { detail, dispatchPreview, execute, list: repository.open, completed: repository.completed };
+  return { detail, dispatchPreview, execute, list: repository.open, completed: repository.completed,
+    dispatched: repository.dispatched };
 }

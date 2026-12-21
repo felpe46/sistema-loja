@@ -1,6 +1,6 @@
 # Segurança das contas e acesso local
 
-O Comanda mantém contas, sessões, contadores de tentativas e auditoria no SQLite local. Funcionários entram com usuário e senha, sem código adicional. O administrador confirma o acesso com código enviado por email quando há endereço cadastrado, ou pelo aplicativo autenticador TOTP nas contas administrativas antigas sem email. A recuperação de senha por email continua disponível para todas as contas com endereço cadastrado. O atendimento continua exigindo acesso à rede do Linux.
+O Comanda mantém contas, sessões, contadores de tentativas e auditoria no SQLite deste Windows. Funcionários entram com usuário e senha, sem código adicional. O administrador confirma o acesso com código enviado por email quando há endereço cadastrado, ou pelo aplicativo autenticador TOTP nas contas administrativas antigas sem email. A recuperação de senha por email continua disponível para todas as contas com endereço cadastrado. O atendimento público usa Cloudflare Tunnel, inclusive em redes móveis.
 
 ## Primeira entrada após a atualização
 
@@ -44,7 +44,7 @@ Interações reais de toque/clique e teclado enviam atividade no máximo uma vez
 
 Cadastrar, reativar e remover contas, redefinir senhas, encerrar acesso alheio, encerrar os próprios outros acessos, gerar códigos, fazer estornos e fechar o movimento exigem confirmação recente. Para o administrador com MFA, trocar a própria senha também exige essa confirmação. A interface pede a senha; somente para o administrador pede também o código por email ou do autenticador. O token da sessão é renovado. Excluir pedidos exige administrador autenticado, motivo e versão atual, sem nova confirmação de identidade. O pedido e seus registros são apagados; a auditoria de segurança mantém o evento da exclusão.
 
-Os prazos podem ser ajustados no ambiente do serviço, em `~/.config/comanda-loja.env`, reiniciando-o depois:
+Os prazos podem ser ajustados em `C:\ProgramData\ComandaLoja\comanda-loja.env`, reiniciando a tarefa `ComandaLoja` depois:
 
 ```ini
 COMANDA_ADMIN_IDLE_MINUTES=15
@@ -54,11 +54,11 @@ COMANDA_SESSION_HOURS=12
 
 Faixas aceitas: administrador de 2 a 60 minutos; funcionário de 2 a 120 minutos; prazo máximo de 1 a 16 horas. Isso não altera o prazo de cinco minutos da confirmação sensível.
 
-## Domínio com porta HTTPS padrão
+## Domínio público pelo Tunnel
 
-Para configurar um domínio próprio e acessar pela porta 443, consulte [DOMAIN.md](DOMAIN.md). A autoridade local e um certificado público são alternativas distintas; a instalação do domínio não transforma automaticamente o certificado local em um certificado reconhecido pelos celulares.
+O domínio `pedidos.macburguerdojoaquim.com.br` usa HTTPS na Cloudflare e uma origem HTTP vinculada somente a `127.0.0.1:3180`. O servidor exige o hostname, `X-Forwarded-Proto: https` e um IP único em `CF-Connecting-IP` nas requisições públicas. Usa esse IP para auditoria e limites de tentativas. Ignora `X-Forwarded-For`, que pode conter valores fornecidos pelo visitante. Cookies públicos recebem `Secure`, e origem, CSRF, login e permissões continuam validados. Consulte [DOMAIN.md](DOMAIN.md).
 
-## HTTPS sem domínio
+## HTTPS local legado no Linux (não usado nesta publicação)
 
 O projeto oferece uma autoridade certificadora local. Ela precisa ser instalada como confiável em cada aparelho usado na loja; não é automaticamente reconhecida por celulares novos.
 
@@ -93,24 +93,24 @@ A autoridade vale por dez anos. Ao chegar perto do vencimento, será necessário
 
 Senhas usam `scrypt` assíncrono com N=32768, r=8, p=3, salt individual de 16 bytes e hash de 64 bytes. A concorrência é limitada a duas derivações e fila de até 64, protegendo o atendimento contra sobrecarga. Os hashes antigos são atualizados após um login válido. Senhas nunca são recuperáveis no banco.
 
-O segredo TOTP é cifrado com AES-256-GCM usando a chave de 32 bytes de `dados/security.key` (ou `COMANDA_SECURITY_KEY_FILE`). Códigos de recuperação são aleatórios e guardados apenas como SHA-256. TOTP já usado não pode ser repetido, inclusive em outra sessão. Os relógios do Linux e do celular precisam estar corretos; há tolerância de um intervalo de 30 segundos.
+O segredo TOTP é cifrado com AES-256-GCM usando a chave de 32 bytes de `C:\ProgramData\ComandaLoja\dados\security.key` (ou `COMANDA_SECURITY_KEY_FILE`). Códigos de recuperação são aleatórios e guardados apenas como SHA-256. TOTP já usado não pode ser repetido, inclusive em outra sessão. Os relógios do Windows e do celular precisam estar corretos; há tolerância de um intervalo de 30 segundos.
 
 Falhas geram atrasos temporários por conta, aparelho/IP e IP, persistidos em `login_limits`. Os limites iniciais são 5 falhas na conta, 10 no aparelho/IP e 60 no IP em uma janela de 15 minutos. A espera começa em 30 segundos e cresce até 15 minutos. Um login válido limpa os contadores da própria conta e aparelho; o contador geral do IP continua decaindo. Isso evita que poucos erros de um atendente bloqueiem toda a equipe. Login, códigos MFA e confirmação de identidade usam esse controle. A recuperação por email compartilha o intervalo persistente de cinco minutos entre os envios da conta. As mensagens de login não revelam se a conta existe.
 
-Sessões usam tokens aleatórios, guardados como hash no SQLite. Cookies são HttpOnly, SameSite=Strict e Secure em HTTPS. Alterações autenticadas exigem o token CSRF vinculado à sessão e validam a origem. Rede local, origem e permissões são verificadas no servidor.
+Sessões usam tokens aleatórios, guardados como hash no SQLite. Cookies são HttpOnly, SameSite=Strict e Secure em HTTPS. Alterações autenticadas exigem o token CSRF vinculado à sessão e validam a origem. Hostname, origem, IP do cliente e permissões são verificados no servidor.
 
 ## Auditoria e cópias
 
 O **Histórico de segurança**, exclusivo do administrador, mantém eventos dos últimos 90 dias: criação, remoção, reativação, redefinição, login, falhas, confirmações, recuperações, revogações e ações sensíveis. Informa horário, responsáveis quando conhecidos, IP e navegador. Não registra senhas, segredos TOTP, códigos de recuperação ou tokens secretos de sessão.
 
-Faça cópia consistente do banco e preserve também `security.key` para restaurar a autenticação adicional. Não basta restaurar apenas o SQLite em outro computador. A chave não é exportada pela API e não é copiada automaticamente junto com os backups do banco; guarde uma cópia protegida separadamente. Preserve também a autoridade local e sua chave privada, com acesso exclusivo ao administrador do Linux. Perder a autoridade exige reinstalar uma nova nos celulares. Nunca versionar esses arquivos no GitHub.
+O banco de produção e a chave ficam em `C:\ProgramData\ComandaLoja\dados`. A tarefa diária grava juntos uma cópia consistente do SQLite, `security.key` e hashes SHA-256 em `D:\ComandaLojaBackup`, outro disco físico do mesmo computador. O servidor também faz snapshots por hora. Mantenha uma cópia adicional em dispositivo externo ou destino remoto protegido para sobreviver à perda do computador inteiro. Nunca versione banco, chave ou credenciais do Tunnel no GitHub.
 
-Antes de restaurar, pare todos os processos que usam o banco, preserve o diretório atual e restaure banco e chave correspondentes com permissão 600. Reinicie e confira o acesso e o movimento. Os backups locais do mesmo disco não substituem uma cópia externa.
+Antes de restaurar, pare a tarefa `ComandaLoja`, preserve o diretório atual e restaure banco e chave correspondentes da mesma pasta datada. Confirme a integridade e o movimento antes de liberar vendas.
 
 ## Confirmação administrativa por email
 
 O administrador com email cadastrado recebe um código de seis dígitos após validar a senha. Esse código substitui o aplicativo autenticador para essa conta. Ele expira em cinco minutos, permite cinco tentativas e é consumido uma vez. Um novo envio exige cinco minutos desde a última solicitação da conta. O prazo é compartilhado entre login e confirmação de operações, fica no banco e permanece após atualizar a página, trocar de navegador, consumir o código ou reiniciar a aplicação. Os códigos ficam vinculados ao navegador, email e versão da senha. A confirmação de operações também exige a sessão original.
 
-O banco guarda uma autenticação HMAC do código, usando a chave de segurança local. O código completo segue apenas no email. O envio SMTP exige `COMANDA_SMTP_HOST`, `COMANDA_SMTP_USER`, `COMANDA_SMTP_PASSWORD`, `COMANDA_EMAIL_FROM` e, opcionalmente, `COMANDA_SMTP_PORT` no arquivo local `~/.config/comanda-loja.env`. A porta padrão é 465. A porta 587 usa STARTTLS obrigatório. Credenciais incorretas ou serviço indisponível impedem a emissão de uma sessão.
+O banco guarda uma autenticação HMAC do código, usando a chave de segurança local. O código completo segue apenas no email. O envio SMTP exige `COMANDA_SMTP_HOST`, `COMANDA_SMTP_USER`, `COMANDA_SMTP_PASSWORD`, `COMANDA_EMAIL_FROM` e, opcionalmente, `COMANDA_SMTP_PORT` no arquivo local `C:\ProgramData\ComandaLoja\comanda-loja.env`. A porta padrão é 465. A porta 587 usa STARTTLS obrigatório. Credenciais incorretas ou serviço indisponível impedem a emissão de uma sessão.
 
 A confirmação continua permitindo lembrar o navegador por 16 horas. Códigos de recuperação do autenticador continuam disponíveis como segundo fator no login com TOTP.

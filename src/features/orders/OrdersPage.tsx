@@ -11,7 +11,7 @@ export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const selectedType = params.get('tipo') === 'local' ? 'local' : 'delivery';
   const loadCompleted = useCallback((signal: AbortSignal) =>
-    selectedType === 'delivery' ? shopService.completedOrders(signal) : Promise.resolve([]), [selectedType]);
+    selectedType === 'delivery' ? shopService.dispatchedOrders(signal) : Promise.resolve([]), [selectedType]);
   const resource = useResource(shopService.state, 5000),
     completed = useResource(loadCompleted, 15000),
     [query, setQuery] = useState(''),
@@ -82,7 +82,7 @@ export function OrdersPage() {
                 {orders.map((order) => order.order_type === 'delivery' ? (
                   <article className="order-card delivery-card" key={order.id}>
                     <Link className="delivery-card-link" to={'/pedidos/' + order.id}>
-                      <div className="card-top"><span className="number">#{order.id}</span><span className="tag">Delivery · Em preparo</span></div>
+                      <div className="card-top"><span className="number">#{order.order_number ?? order.id}</span><span className="tag">Delivery · Em preparo</span></div>
                       <h3>{order.customer}</h3>
                       <dl className="delivery-card-info">
                         <div><dt>Entregar em</dt><dd>{[order.delivery_address, order.delivery_number].filter(Boolean).join(', ')}</dd>
@@ -100,7 +100,7 @@ export function OrdersPage() {
                 ) : (
                   <Link className="order-card" key={order.id} to={'/pedidos/' + order.id}>
                     <div className="card-top">
-                      <span className="number">#{order.id}</span>
+                      <span className="number">#{order.order_number ?? order.id}</span>
                       <span className="tag">{order.paid ? 'Parcialmente pago' : 'Em aberto'}</span>
                     </div>
                     <h3>{order.customer}</h3>
@@ -127,7 +127,7 @@ export function OrdersPage() {
           <ResourceStatus loading={completed.loading && !completed.data} error={completed.error} retry={completed.refresh} />
           {completed.data ? dispatchedOrders.length ? <div className="order-grid">
             {dispatchedOrders.map((order) => <Link className="order-card dispatched-card" key={order.id} to={'/pedidos/' + order.id}>
-              <div className="card-top"><span className="number">#{order.id}</span><span className="tag">Despachado</span></div>
+              <div className="card-top"><span className="number">#{order.order_number ?? order.id}</span><span className="tag">Despachado</span></div>
               <h3>{order.customer}</h3>
               <p>Despachado em {time(order.dispatched_at ?? order.finished ?? order.opened)}</p>
               <p>{[order.delivery_address, order.delivery_number, order.delivery_neighborhood].filter(Boolean).join(', ')}</p>

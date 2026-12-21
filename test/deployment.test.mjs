@@ -14,6 +14,7 @@ import { hostname } from '../backend/domain/hostname.mjs';
 import { ensureLocalTls } from '../backend/infrastructure/local-tls.mjs';
 const exec = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
+const linuxTest = process.platform === 'linux' ? test : test.skip;
 
 test('socket herdado exige PID correto, um único descritor e nome HTTPS', () => {
   assert.deepEqual(listenerOptions(3180, '127.0.0.1', {}, 42), { port: 3180, host: '127.0.0.1' });
@@ -28,7 +29,7 @@ test('domínio aceita FQDN e recusa protocolo, porta, caminhos e injeção de co
     assert.throws(() => hostname(input));
 });
 
-test('configuração de domínio preserva opções e acrescenta SAN sem liberar acesso público', { timeout: 20000 }, async (t) => {
+linuxTest('configuração de domínio preserva opções e acrescenta SAN sem liberar acesso público', { timeout: 20000 }, async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-domain-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const tls = await ensureLocalTls(path.join(dir, 'tls'), { dns: ['localhost'], ips: ['127.0.0.1'] });
@@ -50,7 +51,7 @@ test('configuração de domínio preserva opções e acrescenta SAN sem liberar 
   assert.equal(readTlsContext(tls.key, tls.cert).signature, before.signature);
 });
 
-test('HTTPS recebe socket de outro processo e preserva endereço do cliente e proteção de origem', { timeout: 20000 }, async (t) => {
+linuxTest('HTTPS recebe socket de outro processo e preserva endereço do cliente e proteção de origem', { timeout: 20000 }, async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-socket-'));
   const tls = await ensureLocalTls(path.join(dir, 'tls'), { dns: ['localhost', 'pedidos.example.test'], ips: ['127.0.0.1'] });
   // O lançador representa o protocolo de socket activation do systemd, sem precisar de root nos testes.
@@ -87,7 +88,7 @@ os.execv(sys.argv[1],[sys.argv[1],sys.argv[2]])`;
   assert.equal(errors, '');
 });
 
-test('unidades de produção abrem 443 no systemd e executam o aplicativo sem privilégios', async (t) => {
+linuxTest('unidades de produção abrem 443 no systemd e executam o aplicativo sem privilégios', async (t) => {
   const code = `import importlib.util,pathlib,json,sys
 spec=importlib.util.spec_from_file_location('installer',sys.argv[1]);mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 print(json.dumps(mod.build_units(pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]),pathlib.Path('/home/felipe'),'felipe','felipe')))`;

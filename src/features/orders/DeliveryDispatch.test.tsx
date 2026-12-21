@@ -18,7 +18,7 @@ function setup(fail = false, route = '/pedidos') {
   let dispatched = false;
   const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/state') return Response.json({ orders: [...(dispatched ? [] : [delivery]), { ...delivery, id: 8, customer: 'Cliente do salão', order_type: 'local' }] });
-    if (url === '/api/orders?status=closed') return Response.json([
+    if (url === '/api/orders?status=dispatched') return Response.json([
       ...(dispatched ? [{ ...delivery, status: 'closed', version: 1, dispatched_at: 1797698000000 }] : []),
       dispatchedOrder,
       { ...dispatchedOrder, id: 5, customer: 'Pedido de salão', order_type: 'local', dispatched_at: null },
@@ -84,6 +84,7 @@ it('separa pedidos feitos dos despachados sem abrir nem oferecer o WhatsApp', as
   expect(fetchMock).toHaveBeenCalledWith('/api/orders/7/dispatch', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ version: 0 }),
   }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/orders?status=dispatched', expect.anything());
 });
 
 it('mantém o pedido aberto e informa conflito quando o despacho falha', async () => {

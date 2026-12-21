@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { purgeOrder } from './order-purge.mjs';
+import { naturalDay } from '../domain/business-day.mjs';
 export function openDatabase(file) {
   const db = new DatabaseSync(file);
   db.exec(`
@@ -159,6 +160,14 @@ export function openDatabase(file) {
         purgeOrder({ get, all, run }, order.id);
       run("INSERT INTO security_meta(key,value) VALUES('permanent_order_deletion_v1','1')");
     }
+  });
+  tx(() => {
+    const columns = new Set(all('PRAGMA table_info(orders)').map((column) => column.name));
+    if (!columns.has('order_day')) db.exec('ALTER TABLE orders ADD COLUMN order_day TEXT');
+    if (!columns.has('order_number')) db.exec('ALTER TABLE orders ADD COLUMN order_number INTEGER');
+    for (const order of all('SELECT id,opened FROM orders WHERE order_day IS NULL OR order_number IS NULL'))
+      run('UPDATE orders SET order_day=?,order_number=? WHERE id=?', naturalDay(order.opened), order.id, order.id);
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS order_day_number ON orders(order_day,order_number)');
   });
   return { db, get, all, run, tx };
 }

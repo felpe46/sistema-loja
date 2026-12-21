@@ -12,15 +12,18 @@ export const password = 'uma-frase-pessoal-de-teste';
 export const temporary = 'acesso-temporario-de-teste';
 export async function httpFixture(t, environment = {}) {
   const data = await mkdtemp(path.join(tmpdir(), 'comanda-http-'));
+  const databases = [];
   const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
     env: { ...process.env, COMANDA_HOST: '127.0.0.1', COMANDA_DATA: data, COMANDA_BACKUP_DIR: '',
+      COMANDA_CONFIG_FILE: path.join(data, 'test.env'),
       COMANDA_TLS_KEY: '', COMANDA_TLS_CERT: '', COMANDA_CA_CERT: '', COMANDA_LOCAL_TLS_DIR: '', PORT: '0', ...environment },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let errors = ''; child.stderr.on('data', (chunk) => { errors += chunk; });
   t.after(async () => {
+    for (const db of databases) db.close();
     if (child.exitCode === null && child.signalCode === null) { const done = once(child, 'exit'); child.kill(); await done; }
-    await rm(data, { recursive: true, force: true });
+    await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     assert.ok(!/TypeError|SQLITE_ERROR|ReferenceError/.test(errors), errors);
   });
   const [ready] = await once(child.stdout, 'data');
@@ -62,5 +65,5 @@ export async function httpFixture(t, environment = {}) {
     if (session.user.must_change_password) await json('/security/password', 'POST', { currentPassword: credential, newPassword: password }, staff);
     return staff;
   }
-  return { request, json, actor, setup, signIn, url, data };
+  return { request, json, actor, setup, signIn, url, data, trackDb: (db) => { databases.push(db); return db; } };
 }

@@ -7,13 +7,13 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "\"$npm_node_execpath\" scripts/dev.mjs",
-    "start": "\"$npm_node_execpath\" server.mjs",
-    "build": "\"$npm_node_execpath\" node_modules/typescript/bin/tsc --noEmit && \"$npm_node_execpath\" node_modules/vite/bin/vite.js build",
-    "lint": "\"$npm_node_execpath\" node_modules/eslint/bin/eslint.js .",
-    "test:api": "\"$npm_node_execpath\" --test test/*.test.mjs",
-    "test:ui": "\"$npm_node_execpath\" node_modules/vitest/vitest.mjs run",
-    "test": "\"$npm_node_execpath\" --test test/*.test.mjs && \"$npm_node_execpath\" node_modules/vitest/vitest.mjs run"
+    "dev": "node scripts/dev.mjs",
+    "start": "node server.mjs",
+    "build": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/vite/bin/vite.js build",
+    "lint": "node node_modules/eslint/bin/eslint.js .",
+    "test:api": "node scripts/test-api.mjs",
+    "test:ui": "node node_modules/vitest/vitest.mjs run",
+    "test": "npm run test:api && npm run test:ui"
   },
   "dependencies": {
     "nodemailer": "^10.6.8",

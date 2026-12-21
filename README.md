@@ -1,6 +1,6 @@
 # Comanda · Frente de loja
 
-Sistema em português para pedidos, cardápio, pagamentos divididos e fechamento. Interface em **React + TypeScript + Vite**, com React Router, Context API e useReducer. API em Node.js 24 ou superior, com SQLite persistente no computador Linux.
+Sistema em português para pedidos, cardápio, pagamentos divididos e fechamento. Interface em **React + TypeScript + Vite**, com React Router, Context API e useReducer. API em Node.js 24 ou superior, com SQLite persistente neste computador Windows e publicação pelo Cloudflare Tunnel.
 
 ## Executar no VS Code
 
@@ -11,24 +11,11 @@ npm run dev
 
 Abra **http://localhost:3181**. O Vite recarrega a interface e o Node reinicia a API ao alterar os arquivos do back-end. A API ocupa a porta 3182. Ctrl+C encerra os dois processos. Após atualizar a configuração de execução ou as dependências, encerre e execute novamente.
 
-O desenvolvimento usa os cadastros existentes em `dados/comanda.sqlite`, conforme a decisão de manter o projeto e o banco atuais. Testes automatizados usam diretórios temporários.
+O desenvolvimento usa `dados-dev/`, separado do banco de produção. Testes automatizados usam diretórios temporários. Nunca use a instância de desenvolvimento para receber vendas.
 
-## Produção local
+## Produção no Windows
 
-```sh
-npm install
-npm run build
-npm start
-```
-
-Para iniciar automaticamente com a sessão Linux após o build:
-
-```sh
-python3 scripts/instalar-servico.py
-systemctl --user status comanda-loja.service
-```
-
-Configure o HTTPS local sem domínio e instale a confiança no Linux e nos celulares seguindo [docs/SECURITY.md](docs/SECURITY.md). O comando `node scripts/configurar-https.mjs` prepara os certificados e o ambiente do serviço. Depois abra **https://localhost:3180** no Linux ou `https://IP-DO-LINUX:3180` nos celulares da mesma rede. Consulte o IP com `ip -brief address`. O computador deve permanecer ligado e sem suspensão.
+O domínio de produção é **https://pedidos.macburguerdojoaquim.com.br**. O Cloudflare Tunnel encaminha as requisições para `127.0.0.1:3180` neste computador; essa porta interna não aparece na URL pública e não requer abertura no roteador. Banco, chave e configuração ficam em `C:\ProgramData\ComandaLoja`. Depois de `npm install` e `npm run build`, o instalador `scripts/install-windows.ps1` registra a aplicação e o conector para iniciarem com o Windows, sem VS Code ou terminal aberto. Consulte [docs/DOMAIN.md](docs/DOMAIN.md) para instalação, backups, status e recuperação.
 
 No primeiro acesso, crie a conta administrativa pelo localhost e ative o autenticador. Cadastre funcionários em **Equipe** e entregue a senha temporária gerada; cada um define sua senha pessoal antes do atendimento. Depois, funcionários entram apenas com usuário e senha, sem código. A confirmação por código fica reservada ao administrador. Contas anteriores à atualização também precisam trocar a senha no próximo acesso.
 
@@ -36,13 +23,7 @@ A opção **Recuperar conta**, na tela de login, envia um link válido por cinco
 
 A tela **Segurança da conta** permite alterar a senha e encerrar sessões. O administrador configura o segundo fator e acessa o histórico de segurança. Senhas têm 8 a 128 caracteres, acessos expiram por inatividade e ações sensíveis pedem confirmação recente. Consulte os prazos, a recuperação e os cuidados com as chaves em [docs/SECURITY.md](docs/SECURITY.md).
 
-O administrador pode confirmar o acesso por email quando sua conta tem um endereço cadastrado. O código vale por cinco minutos. Para enviar mensagens, configure no arquivo local `~/.config/comanda-loja.env` as variáveis `COMANDA_SMTP_HOST`, `COMANDA_SMTP_PORT` (465 ou 587), `COMANDA_SMTP_USER`, `COMANDA_SMTP_PASSWORD` e `COMANDA_EMAIL_FROM`, com as credenciais fornecidas pelo serviço de email. O envio usa TLS. Reinicie a API após preencher a configuração.
-
-Para configurar envio pelo Gmail com senha de app, execute `python3 scripts/configurar-email.py --email fl205286@gmail.com`. O assistente pede a senha com entrada oculta, valida o login SMTP e salva as configurações locais com permissão 600. Depois reinicie a API. A senha de app é criada na [Conta Google](https://myaccount.google.com/apppasswords), com a verificação em duas etapas ativa.
-
-Após alterações, execute `npm run build` e `systemctl --user restart comanda-loja.service`.
-
-Para usar **https://pedidos.macburguerdojoaquim.com.br** sem informar a porta, siga [docs/DOMAIN.md](docs/DOMAIN.md). O instalador prepara um socket systemd na porta 443, mantendo a aplicação como usuário comum e o acesso restrito à rede. A ativação exige sudo; o certificado público e o DNS precisam estar configurados. Após instalar esse modo, os comandos de serviço usam `sudo systemctl`, conforme o guia. Com o DNS ativo, o assistente `scripts/configurar-certificado-publico.py` emite o certificado reconhecido pelos celulares e instala a renovação automática; o token restrito da Cloudflare é informado com entrada oculta no terminal, conforme o mesmo guia.
+O administrador pode confirmar o acesso por email quando sua conta tem um endereço cadastrado. O código vale por cinco minutos. As variáveis SMTP ficam no arquivo protegido `C:\ProgramData\ComandaLoja\comanda-loja.env`. O assistente `node scripts/configurar-email.mjs` solicita a senha de app com entrada oculta para o ambiente do usuário; copie as opções resultantes para o arquivo da produção com acesso de administrador e reinicie a tarefa `ComandaLoja`. A senha de app é criada na [Conta Google](https://myaccount.google.com/apppasswords), com verificação em duas etapas ativa.
 
 ## Arquitetura
 
@@ -70,7 +51,7 @@ O contrato, os exemplos, os formatos, as permissões e os erros estão em [docs/
 - Pedidos são encontrados pelo nome. Nomes iguais podem identificar pedidos separados.
 - A tela de pedidos abre em **Delivery**, à esquerda, e mostra **Retirada** à direita. **Novo pedido** já seleciona o tipo da aba aberta. Na aba Delivery, **Pedidos feitos** e **Pedidos despachados** aparecem em seções separadas por uma linha.
 - Após criar o pedido, a tela confirma o cadastro e oferece **Imprimir comanda** imediatamente, sem abrir os detalhes. A opção também está disponível no detalhe. A prévia tem 56 mm de largura, destaca o número do pedido em um círculo no canto superior esquerdo e segue a ordem do comprovante: itens, cliente, endereço da entrega, subtotal, taxa, total e forma de pagamento. O botão **Imprimir** abre as opções do navegador para escolher a impressora ou salvar como PDF. O conteúdo é centralizado na largura útil de 72 mm da AppTech.
-- A AppTech Q851L USB está configurada neste computador como **AppTech-Q851L**, usando driver POS de 80 mm, largura útil de 72 mm e corte parcial ao final da comanda. Na janela de impressão, selecione essa fila. A configuração é mantida pelo CUPS.
+- A impressão usa a fila disponível no dispositivo que abre a comanda. A antiga fila **AppTech-Q851L** do Linux não foi migrada automaticamente para o Windows; instale e selecione a impressora neste computador se ele for usado para imprimir.
 - Busca e categorias localizam produtos. Quantidade e observação são informadas antes da inclusão.
 - Observações diferentes geram itens separados.
 - A equipe pode editar e retirar itens dos pedidos abertos. Reduções após pagamento exigem motivo. Um total abaixo do recebido exige estorno prévio.
@@ -81,7 +62,7 @@ O contrato, os exemplos, os formatos, as permissões e os erros estão em [docs/
 - O administrador acessa relatórios, produtos, equipe, fechamento e exclusão.
 - Em **Equipe**, o administrador pode remover um funcionário após confirmação. O acesso é bloqueado e as sessões são encerradas, preservando a autoria dos pedidos e recebimentos. A conta administrativa não pode ser removida.
 - A tela **Equipe** possui duas partes: **Usuários ativos**, com o cadastro de novos funcionários, e **Usuários inativos**, com a opção **Reativar** em cada conta removida. A reativação gera uma senha temporária válida por uma hora e move a conta de volta para os ativos, preservando nome, identidade e histórico. O cadastro de novos funcionários não reutiliza logins ativos ou inativos.
-- A exclusão administrativa exige confirmação e motivo e remove o pedido permanentemente, com itens, pagamentos e alterações. O número fica disponível para o próximo pedido. Excluir um pedido com pagamentos altera os totais de relatórios anteriores.
+- A exclusão administrativa exige confirmação e motivo e remove o pedido permanentemente, com itens, pagamentos e alterações. O ID interno fica disponível para o próximo pedido. Excluir um pedido com pagamentos altera os totais de relatórios anteriores.
 - Remover produto preserva nome e preço nos pedidos anteriores.
 
 ## Movimento e relatórios
@@ -106,13 +87,9 @@ ESLint verifica TypeScript e hooks. Vitest e React Testing Library cobrem valida
 
 ## Publicação e apresentação
 
-O usuário fará a publicação na Vercel. Esta versão executa a API com SQLite em disco no Linux. O build do front-end fica em `dist`.
+O front-end compilado em `dist` é servido pela mesma API Node.js que usa o banco persistente no Windows. O Tunnel permanente e o DNS publicam o domínio sem expor a porta interna. Atualizações do código exigem `npm run lint`, `npm test`, `npm run build` e reinício da tarefa `ComandaLoja`. Consulte [docs/DOMAIN.md](docs/DOMAIN.md).
 
-Hospedar o sistema completo na Vercel requer adaptar a API e usar um banco persistente hospedado. O arquivo SQLite local das Vercel Functions não oferece persistência. Publicar somente o build não disponibiliza a API. React Router também requer fallback para `index.html`, preservando os caminhos da API.
-
-A API pode atender HTTPS direto no Linux com `COMANDA_TLS_KEY` e `COMANDA_TLS_CERT` apontando para certificados válidos fora do repositório. Acesso por domínio externo é habilitado explicitamente com `COMANDA_PUBLIC_HOST`. A configuração padrão restringe à rede local.
-
-Referências oficiais: [Vite na Vercel](https://vercel.com/docs/frameworks/frontend/vite) e [persistência das Functions](https://vercel.com/docs/functions/runtimes#file-system-support).
+O histórico das versões fica em [CHANGELOG.md](CHANGELOG.md). O processo de lançamento está em [docs/RELEASES.md](docs/RELEASES.md).
 
 Na apresentação, use dados fictícios e demonstre login, CRUD de produtos, pedidos com observação, edição, pagamento dividido, relatórios e exclusão com estorno. Explique componentes, tipos, rotas, Context API, reducer, hook e testes.
 
@@ -120,20 +97,18 @@ Divisão de responsabilidades e nomes dos integrantes devem refletir contribuiç
 
 ## Banco e backups
 
-O banco fica em `dados/comanda.sqlite`, com WAL, chaves estrangeiras e transações. Migrações preservam os registros. Há cópias anteriores às migrações em `dados/backups`.
+O banco de produção fica em `C:\ProgramData\ComandaLoja\dados\comanda.sqlite`, com WAL, chaves estrangeiras e transações. A chave correspondente fica no mesmo diretório. O antigo `dados/` do repositório foi preservado como arquivo de migração e não deve receber vendas.
 
 Depois da primeira conta, o servidor gera cópias consistentes por hora. Mantém as últimas 24 horárias e uma por dia até completar 30 dias disponíveis. Nomes automáticos usam UTC. Cópias manuais de migração têm nomes próprios.
 
-Destino adicional em `~/.config/comanda-loja.env`:
+Destino adicional em `C:\ProgramData\ComandaLoja\comanda-loja.env`:
 
 ```ini
-COMANDA_BACKUP_DIR="/media/loja/backup/comanda"
+COMANDA_BACKUP_DIR=D:/ComandaLojaBackup
 ```
 
-O diretório deve existir, estar montado e permitir escrita pelo usuário do serviço. Reinicie o serviço após configurar. Até haver outro dispositivo, os backups ficam no mesmo disco.
+O disco `D:` é fisicamente separado do SSD do sistema, mas está no mesmo computador. A tarefa diária `ComandaLojaBackup` grava banco e `security.key` juntos nesse destino. Mantenha ainda uma cópia externa para perda do computador inteiro.
 
-Para restaurar, pare o serviço, preserve todo o diretório de dados e recrie `dados` com acesso exclusivo ao usuário. Copie o backup para `dados/comanda.sqlite` e restaure também a chave correspondente `dados/security.key`, ambos com permissão 600. Preserve a autoridade HTTPS local e sua chave privada. Inicie o serviço e confira o acesso e o movimento restaurado. Veja [docs/SECURITY.md](docs/SECURITY.md).
+Para restaurar, pare a tarefa `ComandaLoja`, preserve todo o diretório de dados e restaure o par `comanda.sqlite` e `security.key` da mesma pasta datada. Confirme integridade, login e movimento antes de liberar pedidos. Veja [docs/SECURITY.md](docs/SECURITY.md).
 
-```sh
-journalctl --user -u comanda-loja.service -n 50
-```
+O log da aplicação fica em `C:\ProgramData\ComandaLoja\server.log`; o serviço `cloudflared` registra eventos no Visualizador de Eventos do Windows.

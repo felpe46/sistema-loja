@@ -27,10 +27,10 @@ export function OrderPrintDialog({ order, onClose }: { order: Order; onClose: ()
     ? phone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : order.delivery_phone;
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Maceio' }).format(order.opened);
   const hour = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: 'America/Maceio' }).format(order.opened);
-  const orderNumber = String(order.id);
+  const orderNumber = String(order.order_number ?? order.id);
   return createPortal(<Modal title="Imprimir comanda" onClose={onClose}>
     <div className="dialog-body receipt-preview">
-      <article className="order-receipt" aria-label={'Comanda do pedido #' + order.id}>
+      <article className="order-receipt" aria-label={'Comanda do pedido #' + orderNumber}>
         <header>
           <div className="receipt-masthead">
             <span className="receipt-number" aria-label={'Número do pedido #' + orderNumber}

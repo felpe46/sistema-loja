@@ -6,6 +6,7 @@ import { listenerOptions } from './backend/infrastructure/listener.mjs';
 import { readTlsContext } from './backend/infrastructure/tls-context.mjs';
 import { hostname } from './backend/domain/hostname.mjs';
 import { resourceRoutes, reportQuery } from './backend/http/resource-routes.mjs';
+import { requestAccess } from './backend/http/request-access.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
@@ -18,13 +19,19 @@ import { backup } from 'node:sqlite';
 import { openStore, Problem, check } from './store.mjs';
 
 process.umask(0o077);
-const configFile = path.join(os.homedir(), '.config/comanda-loja.env');
+const configFile = process.env.COMANDA_CONFIG_FILE || path.join(os.homedir(), '.config/comanda-loja.env');
 if (existsSync(configFile)) process.loadEnvFile(configFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
-const data = path.resolve(process.env.COMANDA_DATA || path.join(root, 'dados'));
+const windowsData = path.join(process.env.ProgramData || 'C:/ProgramData', 'ComandaLoja', 'dados');
+const data = path.resolve(process.env.COMANDA_DATA ||
+  (process.platform === 'win32' && existsSync(path.join(windowsData, 'comanda.sqlite')) ? windowsData : path.join(root, 'dados')));
 mkdirSync(data, { recursive: true });
 const store = openStore(path.join(data, 'comanda.sqlite'));
 const port = Number(process.env.PORT || 3180);
+const tunnelHost = process.env.COMANDA_TUNNEL_HOST ? hostname(process.env.COMANDA_TUNNEL_HOST) : '';
+check(!tunnelHost || (process.env.COMANDA_HOST === '127.0.0.1' && !process.env.COMANDA_TLS_KEY && !process.env.COMANDA_TLS_CERT),
+  'O Tunnel exige origem HTTP vinculada a 127.0.0.1.');
+check(!tunnelHost || !process.env.COMANDA_PUBLIC_HOST, 'Não combine Tunnel e HTTPS público direto.');
 const bind = process.env.COMANDA_HOST || '0.0.0.0';
 const siteHost = process.env.COMANDA_HTTPS_DOMAIN ? hostname(process.env.COMANDA_HTTPS_DOMAIN) : '';
 const cookie = 'comanda_session';
@@ -46,40 +53,10 @@ function staticFile(pathname) {
   if (!types[extension]) return null;
   return { bytes: readFileSync(file), type: types[extension] };
 }
-const localAddress = (ip) => ip === '127.0.0.1' || ip === '::1';
-const ipv4Number = (ip) => ip.split('.').reduce((n, b) => ((n << 8) | Number(b)) >>> 0, 0);
 function networkAllowed(req) {
-  const ip = req.socket.remoteAddress?.replace(/^::ffff:/, '');
-  const nets = Object.values(os.networkInterfaces())
-    .flat()
-    .filter(
-      (n) => n.family === 'IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address),
-    );
-  const names = [
-    'localhost',
-    '127.0.0.1',
-    '[::1]',
-    os.hostname().toLowerCase(),
-    os.hostname().toLowerCase() + '.local',
-    ...nets.map((n) => n.address),
-  ];
-  const host = (req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
-  const localHosts = (process.env.COMANDA_LOCAL_HOSTS || '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean);
-  names.push(...localHosts);
-  const directlyConnected = nets.some(
-    (n) => (ipv4Number(ip) & ipv4Number(n.netmask)) === (ipv4Number(n.address) & ipv4Number(n.netmask)),
-  );
-  const publicAccess =
-    process.env.COMANDA_PUBLIC_HOST &&
-    host === process.env.COMANDA_PUBLIC_HOST.toLowerCase() &&
-    req.socket.encrypted;
-  return (
-    (publicAccess || (names.includes(host) && (localAddress(ip) || directlyConnected))) &&
-    !req.headers.forwarded &&
-    !req.headers['x-forwarded-for']
-  );
+  return requestAccess(req).allowed;
 }
-async function body(req) {
+async function body(req, access = requestAccess(req)) {
   check(
     req.headers['content-type']?.split(';')[0] === 'application/json',
     'Formato de solicitação inválido.',
@@ -87,7 +64,7 @@ async function body(req) {
   );
   if (req.headers.origin)
     check(
-      req.headers.origin === (req.socket.encrypted ? 'https://' : 'http://') + req.headers.host ||
+      req.headers.origin === access.origin ||
         (process.env.COMANDA_DEV === '1' &&
           ['http://localhost:3181', 'http://127.0.0.1:3181'].includes(req.headers.origin)),
       'Origem inválida.',
@@ -122,7 +99,8 @@ const handleRequest = async (req, res) => {
     res.end(JSON.stringify(data));
   };
   try {
-    check(networkAllowed(req), 'Acesso disponível apenas na rede da loja.', 403);
+    const access = requestAccess(req);
+    check(access.allowed, 'Acesso não autorizado.', 403);
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
       const a =
@@ -133,24 +111,24 @@ const handleRequest = async (req, res) => {
       res.end(a.bytes);
       return;
     }
-    const local = localAddress(req.socket.remoteAddress?.replace(/^::ffff:/, ''));
-    check(req.socket.encrypted || local, 'Use o endereço HTTPS da loja para acessar pelo celular.', 426);
+    const local = access.local;
+    check(access.secure || local, 'Use o endereço HTTPS da loja para acessar pelo celular.', 426);
     const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map((part) => {
       const index = part.indexOf('='); return [part.slice(0, index).trim(), part.slice(index + 1)];
     }));
     const token = cookies[cookie] || '';
     const u = /^[a-f0-9]{64}$/.test(token) ? store.session(token) : null;
     const device = /^[a-f0-9]{64}$/.test(cookies.comanda_device || '') ? cookies.comanda_device : randomBytes(32).toString('hex');
-    const context = { ip: req.socket.remoteAddress?.replace(/^::ffff:/, ''), agent: req.headers['user-agent'], device,
+    const context = { ip: access.ip, agent: req.headers['user-agent'], device,
       origin: process.env.COMANDA_DEV === '1' ? 'http://localhost:3181' :
-        (req.socket.encrypted ? 'https://' : 'http://') + req.headers.host };
+        access.origin };
     const appendCookie = (value) => {
       const previous = res.getHeader('Set-Cookie');
       res.setHeader('Set-Cookie', [...(Array.isArray(previous) ? previous : previous ? [previous] : []), value]);
     };
-    const cookieValue = (name, value, age, path = '/') => name + '=' + value + '; Path=' + path + '; HttpOnly; SameSite=Strict; Max-Age=' + age + (req.socket.encrypted ? '; Secure' : '');
+    const cookieValue = (name, value, age, path = '/') => name + '=' + value + '; Path=' + path + '; HttpOnly; SameSite=Strict; Max-Age=' + age + (access.secure ? '; Secure' : '');
     if (device !== cookies.comanda_device) appendCookie(cookieValue('comanda_device', device, 31536000));
-    if (req.socket.encrypted) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    if (access.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const clearCookie = () => appendCookie(cookieValue(cookie, '', 0));
     const authenticate = (result) => {
       const { token: raw, browserToken, resetLoginToken, resetLoginConsumed, ...payload } = result;
@@ -165,7 +143,7 @@ const handleRequest = async (req, res) => {
         setup: !store.initialized(), local, ...(u ? { expires: u.sessionExpires, idle_expires: u.idleExpires } : {}), ...(u ? { csrf_token: store.account.csrf(token) } : {}) });
     if (req.method === 'POST' && ['/api/setup', '/api/login', '/api/login/mfa', '/api/recovery', '/api/recovery/validate', '/api/recovery/reset'].includes(url.pathname)) {
       check(req.headers['sec-fetch-site'] !== 'cross-site', 'Origem inválida.', 403);
-      const d = await body(req);
+      const d = await body(req, access);
       if (url.pathname === '/api/setup') {
         check(local, 'Crie a conta pelo localhost no computador da loja.', 403);
         const user = await store.setup(d, context);
@@ -180,19 +158,20 @@ const handleRequest = async (req, res) => {
     check(u, 'Entre para continuar.', 401);
     if (!['GET', 'HEAD'].includes(req.method))
       check(store.account.equal(req.headers['x-csrf-token'], store.account.csrf(token)), 'Atualize a página e tente novamente.', 403);
-    if (await securityRoutes({ req, url, user: u, store, context, body, json, authenticate, clearCookie })) return;
+    const requestBody = (request) => body(request, access);
+    if (await securityRoutes({ req, url, user: u, store, context, body: requestBody, json, authenticate, clearCookie })) return;
     if (req.method === 'POST' && url.pathname === '/api/logout') {
-      await body(req); store.logout(token, context); clearCookie(); return json(200, {});
+      await requestBody(req); store.logout(token, context); clearCookie(); return json(200, {});
     }
     store.account.access(u);
-    if (await resourceRoutes({ req, url, user: u, store, body, json, context })) return;
+    if (await resourceRoutes({ req, url, user: u, store, body: requestBody, json, context })) return;
     if (req.method === 'GET' && url.pathname === '/api/state') return json(200, store.state(u));
     if (req.method === 'GET' && url.pathname === '/api/order')
       return json(200, store.detail(Number(url.searchParams.get('id')), u));
     if (req.method === 'GET' && url.pathname === '/api/report')
       return json(200, store.report(u, reportQuery(url)));
     if (req.method === 'POST' && url.pathname === '/api/action') {
-      const d = await body(req);
+      const d = await requestBody(req);
       check(d.data && typeof d.data === 'object' && !Array.isArray(d.data), 'Dados inválidos.');
       return json(200, await store.mutate(u, d.key, d.action, d.data, context));
     }

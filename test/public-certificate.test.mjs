@@ -8,12 +8,13 @@ import path from 'node:path';
 import { ensureLocalTls } from '../backend/infrastructure/local-tls.mjs';
 const exec = promisify(execFile);
 const script = path.resolve('scripts/configurar-certificado-publico.py');
+const linuxTest = process.platform === 'linux' ? test : test.skip;
 const load = `import importlib.util,sys,pathlib,json,os,stat,subprocess
 sys.dont_write_bytecode=True
 spec=importlib.util.spec_from_file_location('public_cert',sys.argv[1]);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 `;
 
-test('configuração pública preserva opções da loja e protege os arquivos de credenciais', async (t) => {
+linuxTest('configuração pública preserva opções da loja e protege os arquivos de credenciais', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-public-config-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const program = load + `folder=pathlib.Path(sys.argv[2]);config=folder/'comanda.env'
@@ -34,7 +35,7 @@ print('Configuração preservada e arquivos restritos.')`;
   assert.match(result.stdout, /preservada/);
 });
 
-test('renovação usa usuário comum, modo não interativo e timer persistente válido', async (t) => {
+linuxTest('renovação usa usuário comum, modo não interativo e timer persistente válido', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-public-units-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const program = load + `import pwd,grp
@@ -59,7 +60,7 @@ print(json.dumps(units))`;
   assert.ok(!service.includes('dns_cloudflare_api_token'));
 });
 
-test('a validação pública rejeita o certificado local e não o trata como reconhecido', { timeout: 20000 }, async (t) => {
+linuxTest('a validação pública rejeita o certificado local e não o trata como reconhecido', { timeout: 20000 }, async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-public-trust-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const certificate = await ensureLocalTls(path.join(dir, 'tls'), { dns: ['pedidos.macburguerdojoaquim.com.br'], ips: ['127.0.0.1'] });
@@ -74,7 +75,7 @@ else:
   assert.match(result.stdout, /recusada/);
 });
 
-test('renovação não inclui tokens, senhas nem aceite automático de novos termos', async () => {
+linuxTest('renovação não inclui tokens, senhas nem aceite automático de novos termos', async () => {
   const program = load + `p=module.paths(pathlib.Path('/home/felipe'))
 args=module.certbot_arguments(p)
 assert '--config-dir' in args and '--work-dir' in args and '--logs-dir' in args
@@ -85,7 +86,7 @@ print(json.dumps(args))`;
   assert.ok(!result.stdout.includes('--email'));
 });
 
-test('preparação só troca o TLS após validar o certificado e deixa o aceite dos termos para o usuário', async (t) => {
+linuxTest('preparação só troca o TLS após validar o certificado e deixa o aceite dos termos para o usuário', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comanda-public-prepare-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const program = load + `import builtins

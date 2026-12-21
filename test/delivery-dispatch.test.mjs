@@ -48,6 +48,7 @@ test('delivery é despachado sem saldo pendente e produz mensagem personalizada 
   assert.equal(order.changes.filter((event) => event.description === 'Pedido de delivery despachado').length, 1);
   assert.equal((await f.json('/state', 'GET', undefined, f.staff)).orders.some((item) => item.id === order.id), false);
   assert.ok((await f.json('/orders?status=closed', 'GET', undefined, f.staff)).some((item) => item.id === order.id));
+  assert.deepEqual((await f.json('/orders?status=dispatched', 'GET', undefined, f.staff)).map((item) => item.id), [order.id]);
   await f.json('/delivery-settings', 'PATCH', { dispatch_message: 'Mensagem nova para {cliente}' }, f.admin);
   assert.equal((await f.json('/orders/' + order.id + '/dispatch', 'GET', undefined, f.staff)).message, preview.message);
   assert.equal((await f.request('/orders/' + order.id + '/dispatch', 'POST', data, f.admin)).status, 409);

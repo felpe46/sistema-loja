@@ -26,7 +26,7 @@ export function OrderEditor() {
     [customer, setCustomer] = useState(''),
     [items, setItems] = useState<DraftItem[]>([]),
     [editing, setEditing] = useState<{ product: Product; item?: DraftItem } | null>(null);
-  const [createdOrderId, setCreatedOrderId] = useState<number | null>(null),
+  const [createdOrder, setCreatedOrder] = useState<{ id: number; order_number?: number } | null>(null),
     [printing, setPrinting] = useState(false);
   const [error, setError] = useState(''),
     [nameError, setNameError] = useState(''),
@@ -142,7 +142,7 @@ export function OrderEditor() {
         navigate('/pedidos/' + result.id);
       } else {
         const result = await shopService.createOrder(data);
-        setCreatedOrderId(result.id);
+        setCreatedOrder(result);
       }
     } catch (problem) {
       setError((problem as Error).message);
@@ -152,18 +152,18 @@ export function OrderEditor() {
       setBusy(false);
     }
   }
-  if (createdOrderId !== null) return <>
+  if (createdOrder !== null) return <>
     <PageHeader title="Pedido criado" eyebrow="Atendimento">
       <BackLink to={type === 'local' ? '/pedidos?tipo=local' : '/pedidos'} label="Voltar aos pedidos" />
     </PageHeader>
     <section className="box padded">
-      <p className="notice" role="status">Pedido #{createdOrderId} de {customer.trim()} criado com sucesso.</p>
+      <p className="notice" role="status">Pedido #{createdOrder.order_number ?? createdOrder.id} de {customer.trim()} criado com sucesso.</p>
       <div className="actions">
         <button type="button" className="btn primary" onClick={() => setPrinting(true)}>Imprimir comanda</button>
-        <Link className="btn secondary" to={'/pedidos/' + createdOrderId}>Ver pedido</Link>
+        <Link className="btn secondary" to={'/pedidos/' + createdOrder.id}>Ver pedido</Link>
       </div>
     </section>
-    {printing ? <LoadOrderPrintDialog id={createdOrderId} onClose={() => setPrinting(false)} /> : null}
+    {printing ? <LoadOrderPrintDialog id={createdOrder.id} onClose={() => setPrinting(false)} /> : null}
   </>;
   return (
     <>
@@ -267,7 +267,7 @@ export function OrderEditor() {
                   <strong>Pedidos já abertos</strong>
                   {similar.map((order) => (
                     <Link key={order.id} className="report-row" to={'/pedidos/' + order.id}>
-                      {order.customer} · #{order.id} <b>{money(order.balance)}</b>
+                      {order.customer} · #{order.order_number ?? order.id} <b>{money(order.balance)}</b>
                     </Link>
                   ))}
                   <small>Continue para abrir outro pedido com esse nome.</small>

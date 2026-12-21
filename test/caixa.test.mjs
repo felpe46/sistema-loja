@@ -513,6 +513,51 @@ test('funcionário consulta pedidos quitados de toda a equipe sem editar nem ace
   assert.deepEqual(f.s.completed().map((entry) => entry.id), [first]);
 });
 
+test('às 1h a lista de despachos e a numeração viram sem apagar o histórico', async (t) => {
+  const f = await fixture(t, '2026-03-31T23:45:00-03:00');
+  const area = f.act(f.admin, 'saveNeighborhood', { name: 'Centro', delivery_fee: 400 });
+  const delivery = (customer) => f.act(f.employee, 'open', {
+    customer, order_type: 'delivery', delivery_payment_method: 'Pix',
+    delivery_phone: '82999999999', neighborhood_id: area.id,
+    delivery_address: 'Rua A', delivery_number: '10', items: f.items,
+  });
+  const first = delivery('Ontem');
+  f.act(f.employee, 'dispatch', { id: first.id, version: 0 });
+  assert.equal(f.s.dispatched()[0].id, first.id);
+  f.set('2026-04-01T00:59:59-03:00');
+  assert.equal(f.s.state(f.employee).day, '2026-03-31');
+  assert.equal(f.s.dispatched().length, 1);
+  f.set('2026-04-01T01:00:00-03:00');
+  assert.equal(f.s.state(f.employee).day, '2026-04-01');
+  assert.deepEqual(f.s.dispatched(), []);
+  assert.equal(f.s.detail(first.id, f.employee).order_number, first.order_number);
+  assert.equal(f.s.completed().some((order) => order.id === first.id), true);
+  assert.equal(f.s.report(f.admin, '2026-03-31').orders.some((order) => order.id === first.id), true);
+  const second = delivery('Hoje');
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.order_number, 1);
+  f.act(f.employee, 'dispatch', { id: second.id, version: 0 });
+  assert.deepEqual(f.s.dispatched().map((order) => order.id), [second.id]);
+  assert.deepEqual(f.s.completed().map((order) => order.id), [second.id, first.id]);
+});
+
+test('banco anterior recebe números por dia sem alterar pedidos existentes', async (t) => {
+  const f = await fixture(t, '2026-03-31T23:45:00-03:00');
+  const old = f.open();
+  f.s.db.exec('DROP INDEX order_day_number; ALTER TABLE orders DROP COLUMN order_day; ALTER TABLE orders DROP COLUMN order_number;');
+  const migrated = openStore(f.file, f.now);
+  try {
+    const order = migrated.detail(old, f.admin);
+    assert.equal(order.order_number, old);
+    assert.equal(order.order_day, '2026-03-31');
+    const next = migrated.mutate(f.employee, randomUUID(), 'open', { customer: 'Novo', items: f.items });
+    assert.equal(next.order_number, old + 1);
+    assert.deepEqual(migrated.db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    migrated.db.close();
+  }
+});
+
 test('administrador reativa funcionário removido com nova senha e preserva identidade e histórico', async (t) => {
   const f = await fixture(t), id = f.open(), token = f.s.issue(f.employee.id);
   f.pay(f.employee, id, 3000, 3000);

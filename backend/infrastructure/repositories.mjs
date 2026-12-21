@@ -72,6 +72,10 @@ export function createRepositories({ get, all, run }) {
       all(
         "SELECT *,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance FROM summaries WHERE status='closed' ORDER BY finished DESC,id DESC",
       ),
+    dispatched: (day) => all(
+      "SELECT *,0 AS balance FROM summaries WHERE status='closed' AND order_type='delivery' AND dispatched_at IS NOT NULL AND finish_day=? ORDER BY dispatched_at DESC,id DESC",
+      day,
+    ),
     closed: (from, to) =>
       all(
         "SELECT * FROM summaries WHERE status='closed' AND finish_day BETWEEN ? AND ? ORDER BY finished DESC",
@@ -90,11 +94,14 @@ export function createRepositories({ get, all, run }) {
         id,
       ),
     participated: (id, user) => get('SELECT id FROM payments WHERE order_id=? AND user_id=?', id, user),
-    create: (customer, user, at, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change) => {
+    create: (customer, user, at, day, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change) => {
       const available = get('SELECT id FROM recycled_order_ids ORDER BY id LIMIT 1')?.id ?? null;
+      const orderNumber = get('SELECT coalesce(max(order_number),0)+1 AS number FROM orders WHERE order_day=?', day).number;
       const id = run(`INSERT INTO orders(id,customer,creator,opened,order_type,delivery_phone,delivery_address,
-        delivery_number,delivery_complement,delivery_neighborhood,delivery_fee,delivery_payment_method,delivery_change) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      available, customer, user, at, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change)
+        delivery_number,delivery_complement,delivery_neighborhood,delivery_fee,delivery_payment_method,delivery_change,
+        order_day,order_number) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      available, customer, user, at, type, phone, address, number, complement, neighborhood, fee, paymentMethod, change,
+      day, orderNumber)
         .lastInsertRowid;
       if (available !== null) run('DELETE FROM recycled_order_ids WHERE id=?', available);
       return id;

@@ -205,7 +205,7 @@ export function ReportsPage() {
                   <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
                     <div>
                       <strong>{order.customer}</strong>
-                      <small>#{order.id} · {order.creator_name}</small>
+                      <small>#{order.order_number ?? order.id} · {order.creator_name}</small>
                     </div>
                     <b>{money(order.total)}</b>
                   </Link>
@@ -223,7 +223,7 @@ export function ReportsPage() {
                     <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
                       <div>
                         <strong>{order.customer}</strong>
-                        <small>#{order.id} · {order.creator_name} · {order.delivery_neighborhood}</small>
+                        <small>#{order.order_number ?? order.id} · {order.creator_name} · {order.delivery_neighborhood}</small>
                         <small>Despachado em {time(order.dispatched_at ?? order.finished ?? order.opened)}
                           {order.delivery_payment_method ? ' · Forma prevista: ' + order.delivery_payment_method : ''}
                         </small>

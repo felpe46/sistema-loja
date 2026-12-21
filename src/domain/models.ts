@@ -24,6 +24,8 @@ export interface Product {
 }
 export interface OrderSummary {
   id: number;
+  order_number?: number;
+  order_day?: string;
   customer: string;
   order_type: 'local' | 'delivery';
   delivery_phone: string;
@@ -137,5 +139,6 @@ export interface DispatchPreview {
 }
 export interface DispatchResult extends DispatchPreview {
   id: number;
+  order_number?: number;
   status: 'closed';
 }

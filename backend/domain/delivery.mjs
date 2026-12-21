@@ -19,7 +19,7 @@ export function dispatchMessage(order, message) {
 export function dispatchNotification(order, template) {
   const values = {
     cliente: order.customer,
-    pedido: String(order.id),
+    pedido: String(order.order_number ?? order.id),
     valor: (order.total / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
     endereco: [order.delivery_address, order.delivery_number, order.delivery_complement, order.delivery_neighborhood].filter(Boolean).join(', '),
   };

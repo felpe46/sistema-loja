@@ -5,7 +5,7 @@ import { ErrorMessage, Modal } from '../../shared/ui';
 
 export function DispatchNotice({ result }: { result: DispatchResult | null }) {
   return result ? <p className="notice dispatch-notice" role="status">
-    Pedido #{result.id} movido para Pedidos despachados.
+    Pedido #{result.order_number ?? result.id} movido para Pedidos despachados.
   </p> : null;
 }
 
@@ -42,7 +42,7 @@ function DispatchDialog({ order, onClose, onDispatched }: {
   return <Modal title="Despachar pedido" onClose={() => { if (!busy) onClose(); }}>
     <form onSubmit={save}>
       <div className="dialog-body">
-        <p>Pedido #{order.id} de <strong>{order.customer}</strong>.</p>
+        <p>Pedido #{order.order_number ?? order.id} de <strong>{order.customer}</strong>.</p>
         <p className="hint">O pedido será finalizado e aparecerá em Pedidos despachados. Nenhuma mensagem será enviada ao cliente.</p>
         <ErrorMessage message={error} />
       </div>

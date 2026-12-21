@@ -10,7 +10,7 @@ export function CompletedOrdersPage() {
     [query, setQuery] = useState('');
   const search = normalize(query),
     orders = resource.data?.filter((order) =>
-      normalize(order.customer).includes(search) || String(order.id).includes(search.replace(/^#/, '')),
+      normalize(order.customer).includes(search) || String(order.order_number ?? order.id).includes(search.replace(/^#/, '')),
     ) ?? [];
   return (
     <>
@@ -36,7 +36,7 @@ export function CompletedOrdersPage() {
             {orders.map((order) => (
               <Link className="order-card" key={order.id} to={'/pedidos/' + order.id}>
                 <div className="card-top">
-                  <span className="number">#{order.id}</span>
+                  <span className="number">#{order.order_number ?? order.id}</span>
                   <span className="tag">{order.dispatched_at ? 'Delivery despachado' : 'Finalizado'}</span>
                 </div>
                 <h3>{order.customer}</h3>

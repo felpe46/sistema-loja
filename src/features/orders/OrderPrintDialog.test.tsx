@@ -8,7 +8,7 @@ import { OrderDetailPage } from './OrderDetailPage';
 it.each(['local', 'delivery'])('abre a comanda de %s com os dados do pedido e chama a impressão', async (type) => {
   const user = userEvent.setup(), print = vi.spyOn(window, 'print').mockImplementation(() => {});
   const order = {
-    id: 7, customer: 'Ana', creator_name: 'Felipe', opened: 1797696000000, status: 'open', version: 0,
+    id: 7, order_number: 2, customer: 'Ana', creator_name: 'Felipe', opened: 1797696000000, status: 'open', version: 0,
     order_type: type, delivery_payment_method: 'Pix', delivery_phone: '82999999999', delivery_address: 'Rua A', delivery_number: '10',
     delivery_complement: 'Casa azul', delivery_neighborhood: 'Centro', delivery_fee: type === 'delivery' ? 400 : 0,
     total: type === 'delivery' ? 2400 : 2000, paid: 500, balance: type === 'delivery' ? 0 : 1500,
@@ -24,9 +24,9 @@ it.each(['local', 'delivery'])('abre a comanda de %s com os dados do pedido e ch
   </Routes></SessionProvider></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: 'Imprimir comanda' }));
   const dialog = screen.getByRole('dialog', { name: 'Imprimir comanda' });
-  const receipt = within(dialog).getByRole('article', { name: 'Comanda do pedido #7' });
+  const receipt = within(dialog).getByRole('article', { name: 'Comanda do pedido #2' });
   expect(within(receipt).getByRole('heading', { name: 'PEDIDO' })).toBeVisible();
-  expect(within(receipt).getByLabelText('Número do pedido #7')).toHaveTextContent('7');
+  expect(within(receipt).getByLabelText('Número do pedido #2')).toHaveTextContent('2');
   expect(within(receipt).getByText('Ana', { exact: false })).toBeVisible();
   expect(within(receipt).getByText(/Mac Burguer do/)).toBeVisible();
   expect(within(receipt).getByText('SUBTOTAL:')).toBeVisible();
