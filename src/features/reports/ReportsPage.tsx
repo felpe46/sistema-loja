@@ -5,6 +5,7 @@ import { useResource } from '../../shared/useResource';
 import { Empty, ErrorMessage, Modal, PageHeader, ResourceStatus } from '../../shared/ui';
 import { dateLabel, money, time } from '../../domain/format';
 import { PeriodField } from './PeriodField';
+import { orderLabels } from '../../domain/order-type';
 export function ReportsPage() {
   const state = useResource(shopService.state),
     [from, setFrom] = useState(''),
@@ -37,7 +38,8 @@ export function ReportsPage() {
   const report = resource.data,
     salesReady = !!report?.sales && Array.isArray(report.sales.days),
     received = report?.days.reduce((sum, day) => sum + day.total, 0) ?? 0,
-    localOrders = report?.orders.filter((order) => order.order_type !== 'delivery') ?? [],
+    localOrders = report?.orders.filter((order) => order.order_type === 'local') ?? [],
+    salaoOrders = report?.orders.filter((order) => order.order_type === 'salao') ?? [],
     deliveryOrders = report?.orders.filter((order) => order.order_type === 'delivery') ?? [],
     deliveryTotal = deliveryOrders.reduce((sum, order) => sum + order.total, 0),
     deliveryFees = deliveryOrders.reduce((sum, order) => sum + order.delivery_fee, 0);
@@ -210,6 +212,21 @@ export function ReportsPage() {
                     <b>{money(order.total)}</b>
                   </Link>
                 )) : <p className="report-group-empty">Nenhum pedido do balcão neste período.</p>}
+                {salaoOrders.length ? <>
+                  <div className="report-group-head">
+                    <h3>Pedidos do Salão</h3>
+                    <span>{salaoOrders.length} pedidos · {money(salaoOrders.reduce((sum, order) => sum + order.total, 0))}</span>
+                  </div>
+                  {salaoOrders.map((order) => (
+                    <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
+                      <div>
+                        <strong>{order.customer}</strong>
+                        <small>#{order.order_number ?? order.id} · {order.creator_name}</small>
+                      </div>
+                      <b>{money(order.total)}</b>
+                    </Link>
+                  ))}
+                </> : null}
                 <div className="report-group-head">
                   <h3>Pedidos do delivery</h3>
                   <span>{deliveryOrders.length} pedidos · {money(deliveryTotal)}</span>
@@ -241,7 +258,8 @@ export function ReportsPage() {
                       {payment.customer} · {payment.method}
                     </strong>
                     <small>
-                      {time(payment.at)} · {payment.operator} · {payment.order_type === 'delivery' ? 'Delivery' : 'Balcão'}
+                      {time(payment.at)} · {payment.operator} · {payment.order_type && payment.order_type !== 'local'
+                        ? orderLabels[payment.order_type] : 'Balcão'}
                       {payment.amount < 0 ? ' · Estorno' : ''}
                     </small>
                   </div>

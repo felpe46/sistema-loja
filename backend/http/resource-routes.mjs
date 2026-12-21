@@ -12,6 +12,9 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
     childNumber = Number(childId),
     method = req.method;
   if (method === 'GET') {
+    if (resource === 'orders' && idValue === 'print-pending' && parts.length === 2) {
+      json(200, store.printing.pending()); return true;
+    }
     if (resource === 'orders' && idValue === 'history' && parts.length === 2) {
       const q = url.searchParams.get('q') ?? '';
       const pageText = url.searchParams.get('page') ?? '1';
@@ -30,6 +33,9 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
     }
     if (resource === 'orders' && parts.length === 3 && child === 'dispatch') {
       json(200, store.dispatchPreview(id, user)); return true;
+    }
+    if (resource === 'orders' && parts.length === 3 && child === 'print-jobs') {
+      json(200, store.printJobs(id, user)); return true;
     }
     if (resource === 'delivery-locations' && parts.length === 1) {
       json(200, store.deliveryLocations());
@@ -73,6 +79,8 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
   let action;
   if (resource === 'delivery-settings' && parts.length === 1 && method === 'PATCH') action = 'saveDispatchMessage';
   if (resource === 'orders' && parts.length === 3 && child === 'dispatch' && method === 'POST') action = 'dispatch';
+  if (resource === 'orders' && parts.length === 5 && child === 'print-jobs' && operation === 'reprint' && method === 'POST')
+    action = 'reprint';
   if (resource === 'delivery-neighborhoods' && parts.length === 1 && method === 'POST') action = 'saveNeighborhood';
   if (resource === 'delivery-neighborhoods' && parts.length === 2 && method === 'PATCH') action = 'saveNeighborhood';
   if (resource === 'delivery-neighborhoods' && parts.length === 2 && method === 'DELETE') action = 'removeNeighborhood';
@@ -111,6 +119,7 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
   if (action === 'removeStaff') data.id = id;
   if (child === 'items' && childId) data.line = childNumber;
   if (child === 'payments' && childId) data.payment = childNumber;
+  if (action === 'reprint') data.job = childNumber;
   json(200, await store.mutate(user, req.headers['idempotency-key'], action, data, context));
   return true;
 }

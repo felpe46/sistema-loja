@@ -19,7 +19,7 @@ O domínio de produção é **https://pedidos.macburguerdojoaquim.com.br**. O Cl
 
 No primeiro acesso, crie a conta administrativa pelo localhost e ative o autenticador. Cadastre funcionários em **Equipe** e entregue a senha temporária gerada; cada um define sua senha pessoal antes do atendimento. Depois, funcionários entram apenas com usuário e senha, sem código. A confirmação por código fica reservada ao administrador. Contas anteriores à atualização também precisam trocar a senha no próximo acesso.
 
-A opção **Recuperar conta**, na tela de login, envia um link válido por cinco minutos para administradores e funcionários com email cadastrado. O administrador cadastra ou corrige os emails da equipe em **Equipe**.
+A opção **Recuperar conta**, na tela de login, envia ao administrador um link válido por cinco minutos para o email cadastrado. Para funcionários, o administrador usa **Equipe → Redefinir acesso**, que gera uma senha temporária com troca obrigatória.
 
 A tela **Segurança da conta** permite alterar a senha e encerrar sessões. O administrador configura o segundo fator e acessa o histórico de segurança. Senhas têm 8 a 128 caracteres, acessos expiram por inatividade e ações sensíveis pedem confirmação recente. Consulte os prazos, a recuperação e os cuidados com as chaves em [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -58,6 +58,8 @@ O contrato, os exemplos, os formatos, as permissões e os erros estão em [docs/
 - No atendimento local, registre cada parcela em Dinheiro, Pix ou Cartão. O saldo zero finaliza o pedido.
 - No delivery, é obrigatório escolher **Pix**, **Dinheiro** ou **Cartão** antes de confirmar o pedido. Ao escolher **Dinheiro**, pode-se informar o valor do troco; ele aparece logo abaixo do total na comanda. A forma escolhida fica salva e aparece na comanda, mas não registra um recebimento no caixa. Pedidos antigos sem essa informação mostram **Não informado**. Os cartões mostram endereço, telefone e total. **Despachar pedido** finaliza a entrega e move o cartão para **Pedidos despachados**, sem abrir o WhatsApp nem oferecer um link de mensagem.
 - A opção de mensagem do WhatsApp está temporariamente oculta. Sua configuração anterior permanece salva para uma possível retomada. O despacho não cria um recebimento no caixa e preserva eventuais pagamentos antigos.
+- Na aba **Salão**, escolha os itens e confirme com o nome do cliente. Cada confirmação ou acréscimo vai automaticamente para a fila da térmica da loja. O pagamento pode ser integral ou dividido. Se houver acréscimos após a quitação, o mesmo pedido reabre com o saldo adicional e preserva os recebimentos anteriores.
+- No Salão, a lista de pendências e a seção **Comandas** do pedido mostram o estado do envio. Use **Reimprimir** para obter outra via de uma operação já enviada ou com resultado incerto. Use **Tentar novamente** se o envio tiver falhado.
 - Funcionários acessam **Pedidos Finalizados** para buscar comandas quitadas por nome ou número e consultar seus itens e recebimentos. Pedidos quitados são somente para consulta nesse perfil; relatórios e alterações administrativas continuam restritos ao administrador.
 - O administrador acessa relatórios, produtos, equipe, fechamento e exclusão.
 - Em **Equipe**, o administrador pode remover um funcionário após confirmação. O acesso é bloqueado e as sessões são encerradas, preservando a autoria dos pedidos e recebimentos. A conta administrativa não pode ser removida.
@@ -90,6 +92,21 @@ ESLint verifica TypeScript e hooks. Vitest e React Testing Library cobrem valida
 O front-end compilado em `dist` é servido pela mesma API Node.js que usa o banco persistente no Windows. O Tunnel permanente e o DNS publicam o domínio sem expor a porta interna. Atualizações do código exigem `npm run lint`, `npm test`, `npm run build` e reinício da tarefa `ComandaLoja`. Consulte [docs/DOMAIN.md](docs/DOMAIN.md).
 
 O histórico das versões fica em [CHANGELOG.md](CHANGELOG.md). O processo de lançamento está em [docs/RELEASES.md](docs/RELEASES.md).
+
+### Ativar a impressão automática do Salão no Windows
+
+1. Instale a única térmica da loja no computador que executa o servidor. Em PowerShell, consulte o nome exato com `Get-Printer | Select-Object Name, DriverName, PortName`. Nas preferências do driver, configure o rolo e o corte conforme o equipamento.
+2. No arquivo protegido `C:\ProgramData\ComandaLoja\comanda-loja.env`, configure a fila validada e a largura do rolo, em milímetros. O exemplo usa largura de 80 mm.
+
+   ```ini
+   COMANDA_THERMAL_PRINTER="Nome exato da fila da térmica"
+   COMANDA_THERMAL_WIDTH_MM=80
+   ```
+
+   Para rolo de 58 mm, use `58`. A aplicação espera que o driver ofereça um formulário compatível com a largura escolhida.
+3. Após publicar a versão, reinicie a tarefa **ComandaLoja**. Verifique a saída de uma comanda de teste criada a partir de um celular, com a conta `SYSTEM` executando a tarefa e sem sessão interativa aberta no computador.
+
+A fila do Salão é gravada no banco do sistema. Se a configuração estiver ausente, os trabalhos aguardam. O adaptador encaminha com a fila escolhida pelo nome para o driver via [PrintDocument](https://learn.microsoft.com/en-us/dotnet/api/system.drawing.printing.printdocument). Quando o Windows aceita o trabalho, a tela mostra **Enviada à impressora**. Confira a saída física se ela estiver atrasada. A versão de desenvolvimento mantém o envio ao equipamento desativado.
 
 Na apresentação, use dados fictícios e demonstre login, CRUD de produtos, pedidos com observação, edição, pagamento dividido, relatórios e exclusão com estorno. Explique componentes, tipos, rotas, Context API, reducer, hook e testes.
 

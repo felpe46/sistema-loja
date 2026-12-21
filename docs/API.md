@@ -10,12 +10,12 @@ Todos os caminhos usam o prefixo `/api`. Corpos são JSON. O cookie `comanda_ses
 | POST /setup | {name,login,password,email} | {user} e cookie | Primeiro acesso, pelo localhost |
 | POST /login | {login,password} | {user,csrf_token} e cookie, ou {requires_mfa:true,challenge} | Público na rede permitida |
 | POST /login/mfa | {challenge,code} | {user,csrf_token} e cookie | Desafio de login de cinco minutos |
-| POST /recovery | {login,email} | {sent:true,email,message,expires} | Solicita link para qualquer conta ativa com email cadastrado |
+| POST /recovery | {login,email} | {sent:true,email,message,expires} | Solicita link para administrador ativo com email cadastrado |
 | POST /recovery/validate | {token} | {expires} | Link de redefinição válido |
 | POST /recovery/reset | {token,newPassword,confirmPassword} | {message} e cookie de confirmação do primeiro login administrativo | Link de redefinição válido, consumido na confirmação |
 | POST /logout | {} | {} | Autenticado |
 
-Usuário contém `id,name,login,role,must_change_password,mfa_enabled,needs_mfa_setup`. Contas administrativas com confirmação por email também contêm `email,mfa_method`, com `mfa_method=email`; funcionários com email cadastrado também recebem `email`, mas `mfa_enabled` permanece falso. Perfis são `admin` e `staff`. Login tem 2 a 40 letras sem acento, números, pontos, hífens ou sublinhados. Cadastro de administrador e funcionário exige email válido e senha de 8 a 128 caracteres. A reativação exige email válido informado ou já cadastrado. Funcionários recebem senha temporária com validade de uma hora e troca obrigatória; depois entram apenas com usuário e senha, inclusive contas antigas com autenticador. O administrador precisa configurar MFA antes de acessar os recursos de atendimento. Códigos TOTP já usados são recusados. Códigos de recuperação podem substituí-los uma vez.
+Usuário contém `id,name,login,role,must_change_password,mfa_enabled,needs_mfa_setup`. Contas administrativas com confirmação por email também contêm `email,mfa_method`, com `mfa_method=email`. Perfis são `admin` e `staff`. Login tem 2 a 40 letras sem acento, números, pontos, hífens ou sublinhados. O cadastro administrativo exige email válido. O cadastro e a reativação de funcionários usam nome, usuário e senha temporária. Senhas têm de 8 a 128 caracteres. Funcionários recebem senha temporária com validade de uma hora e troca obrigatória e entram com usuário e senha, inclusive contas antigas com autenticador. O administrador precisa configurar MFA antes de acessar os recursos de atendimento. Códigos TOTP já usados são recusados. Códigos de recuperação podem substituí-los uma vez.
 
 Para o administrador, confirmar o código em `/login/mfa` ou ativar o autenticador em `/security/mfa/confirm` emite o cookie HttpOnly `comanda_mfa`, válido por 16 horas para a conta e o navegador. Durante esse prazo, `/login` aceita a senha com os cookies de dispositivo e de confirmação e devolve a sessão diretamente. Os demais logins administrativos com MFA exigem um novo desafio. Funcionários não recebem desafio de código.
 
@@ -35,7 +35,6 @@ Mutações autenticadas exigem `X-CSRF-Token`, obtido em `/session` e nas respos
 | GET /security/sessions | — | Sessões próprias; administrador vê todas | Conta liberada |
 | POST /security/sessions/:id/revoke | {} | {current} | Própria sessão ou administrador com confirmação recente para outra pessoa |
 | POST /security/sessions/revoke-others | {} | {} | Própria conta com confirmação recente |
-| POST /staff/:id/email | {email} | {user} | Administrador com confirmação recente, para funcionário ativo |
 | POST /staff/:id/password | {password} | {user,expires} | Administrador com confirmação recente |
 | GET /security/audit?before=ID | — | Até 50 eventos anteriores ao ID | Administrador; `before` opcional |
 
@@ -74,7 +73,10 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 | GET /orders/history?q=&page=1&pageSize=50 | — | `{items,total,page,pageSize}`; busca no histórico completo por nome ou número; tamanho máximo 100 | Autenticado |
 | GET /orders?status=dispatched | — | Pedidos despachados no dia de movimento atual (virada às 1h) | Autenticado |
 | GET /orders/:id | — | Detalhes | Abertos e quitados para a equipe. Cancelados para administrador ou participante; excluídos retornam 404 |
-| POST /orders | {customer,items:[{product,price,qty,notes}],order_type?,delivery_payment_method?,delivery_change?} | {id,order_number} | Autenticado |
+| POST /orders | {customer,items:[{product,price,qty,notes}],order_type?,delivery_payment_method?,delivery_change?} | {id,order_number,print_job?} | Autenticado |
+| GET /orders/print-pending | — | {configured,orders:[{id,customer,order_number,pending}]} com até 30 pedidos recentes com pendências | Autenticado |
+| GET /orders/:id/print-jobs | — | {configured,jobs:[{id,kind,created,status,error}]} | Equipe com acesso ao pedido do Salão |
+| POST /orders/:id/print-jobs/:job/reprint | {} | {id,print_job} | Equipe com acesso ao pedido do Salão |
 | GET /orders/:id/dispatch | — | {message,whatsapp_url} para confirmação | Autenticado |
 | POST /orders/:id/dispatch | {version} | {id,order_number,status,message,whatsapp_url} | Autenticado; `message` de versões antigas recebe 409 |
 | GET /delivery-settings | — | {dispatch_message} | Administrador |
@@ -90,11 +92,13 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 | PATCH /orders/:id | {version,customer} | {id,status} | Administrador |
 | PATCH /orders/:id/change | {version,delivery_change} | {id,status} | Autenticado; delivery em dinheiro ainda aberto |
 | DELETE /orders/:id | {version,reason} | {id,status} | Administrador |
-| POST /orders/:id/items | {items:[{product,price,qty,notes}]} | {id,status} | Funcionário em aberto. Administrador também em quitado |
-| PATCH /orders/:id/items/:line | {version,qty,notes,reason?} | {id,status} | Mesmas permissões da inclusão |
+| POST /orders/:id/items | {items:[{product,price,qty,notes}],opened?} | {id,status,print_job?} | Funcionário em pedido aberto ou Salão quitado. Administrador também em quitado |
+| PATCH /orders/:id/items/:line | {version,qty,notes,reason?} | {id,status} | Funcionário em pedido aberto. Administrador também em quitado |
 | DELETE /orders/:id/items/:line | {version,qty,reason?} | {id,status} | Mesmas permissões da edição |
 
-Pedido contém `id,customer,creator,creator_name,opened,status,finished,finish_day,version,total,paid,balance,delivery_payment_method,delivery_change`. Detalhes acrescentam `lines,payments,changes`. Linhas contêm `id,order_id,product,name,price,qty,notes`. Status persistidos são `open`, `closed` e `cancelled`; a exclusão responde `deleted` e remove o registro.
+Pedido contém `id,customer,order_type,creator,creator_name,opened,status,finished,finish_day,version,total,paid,balance,delivery_payment_method,delivery_change`. Detalhes acrescentam `lines,payments,changes`. Linhas contêm `id,order_id,product,name,price,qty,notes`. Status persistidos são `open`, `closed` e `cancelled`; a exclusão responde `deleted` e remove o registro.
+
+Para Salão, envie `order_type: "salao"`, `customer` e `items`. Criação e acréscimos retornam `print_job` e enfileiram a comanda na mesma transação do pedido. Em acréscimos, envie o `opened` que consta no detalhe para validar a identidade da comanda. Um acréscimo em pedido quitado preserva os recebimentos e reabre o saldo. Os estados de impressão são `queued`, `sending`, `sent`, `failed` e `uncertain`. O estado `sent` indica envio ao Windows.
 
 Pedidos para retirada usam `order_type: "local"` ou omitem o tipo. Para delivery, envie `order_type: "delivery"`, `delivery_phone`, `neighborhood_id`, `delivery_address`, `delivery_number` e `delivery_payment_method` (`Dinheiro`, `Pix` ou `Cartão`); `delivery_complement` é opcional. O servidor recusa delivery sem forma de pagamento válida. A escolha representa a forma combinada para pagar e aparece na comanda; ela não registra recebimento no caixa. Pedidos antigos sem escolha continuam acessíveis e mostram “Não informado” na comanda. O servidor salva o nome do bairro e o endereço informado no pedido, preservando-os após alterações no cadastro. Também aceita `street_id` de uma rua cadastrada no bairro quando `delivery_address` não é informado.
 
@@ -162,17 +166,17 @@ Em produção, interface e API compartilham a origem. No desenvolvimento, o prox
 
 ## Confirmação por email
 
-Quando a conta tem email, `POST /api/login` envia um código de seis dígitos e responde com `requires_mfa,challenge,mfa_method=email,expires`. A confirmação usa `POST /api/login/mfa` com `challenge,code`. O código vale por cinco minutos, tem uso único, aceita até cinco tentativas e fica vinculado ao navegador, endereço cadastrado e versão da senha. Cada conta pode solicitar um email a cada cinco minutos, considerando login e confirmação de operações. O intervalo fica no banco e continua valendo após atualizar a página, trocar de navegador, consumir o código ou reiniciar a aplicação.
+Quando a conta administrativa tem email, `POST /api/login` envia um código de seis dígitos e responde com `requires_mfa,challenge,mfa_method=email,expires`. A confirmação usa `POST /api/login/mfa` com `challenge,code`. O código vale por cinco minutos, tem uso único, aceita até cinco tentativas e fica vinculado ao navegador, endereço cadastrado e versão da senha. Cada conta pode solicitar um email a cada cinco minutos, considerando login e confirmação de operações. O intervalo fica no banco e continua valendo após atualizar a página, trocar de navegador, consumir o código ou reiniciar a aplicação.
 
 Para operações sensíveis, `POST /api/security/email/code` recebe `password` com sessão e CSRF válidos e retorna `challenge,expires`. Depois, `POST /api/security/reauth` recebe `password,challenge,code`. Esse código também está vinculado à sessão. Falhas no envio retornam 503 e eliminam o desafio incompleto. O intervalo de cinco minutos continua valendo após falhas, inclusive quando o serviço pode ter aceitado a mensagem antes de interromper a conexão.
 
 ## Recuperação por email
 
-A tela de login oferece **Recuperar conta** para administradores e funcionários. A solicitação verifica a existência do usuário, se a conta está ativa e se o email corresponde ao cadastro. Usuário inexistente retorna 404. Conta inativa retorna 403. Email ausente ou divergente retorna 400. Uma solicitação durante o intervalo entre envios retorna 429. Cada conta compartilha o intervalo persistente de cinco minutos entre recuperação, login e confirmação de operações.
+A tela de login oferece **Recuperar conta** para o administrador. Solicitações de recuperação por email para funcionários retornam 403 e orientam procurar o administrador para redefinir o acesso em Equipe. A solicitação verifica a existência do usuário, se a conta está ativa e se o email corresponde ao cadastro. Usuário inexistente retorna 404. Conta inativa retorna 403. Email ausente ou divergente retorna 400. Uma solicitação durante o intervalo entre envios retorna 429. Cada conta compartilha o intervalo persistente de cinco minutos entre recuperação, login e confirmação de operações.
 
 O email contém um link para `/redefinir-senha#token=TOKEN`. A tela valida o token com a API antes de exibir **Nova senha**, **Confirmar senha** e **Confirmar redefinição**. O token é aleatório, guardado como hash e vinculado à conta, email e versão da senha. Ele expira em cinco minutos e tem uso único. Visitar o link mantém sua validade até a confirmação.
 
-A redefinição mantém o segundo fator da conta administrativa, encerra todas as sessões, invalida as confirmações de navegador e os demais desafios da conta, e libera a senha temporária vencida. Funcionários com email cadastrado continuam usando o login normal da equipe, sem código. O administrador cadastra ou corrige seus emails em **Equipe**, com confirmação recente.
+A redefinição mantém o segundo fator da conta administrativa, encerra todas as sessões, invalida as confirmações de navegador e os demais desafios da conta, e libera a senha temporária vencida. Funcionários recuperam o acesso por senha temporária emitida pelo administrador em **Equipe → Redefinir acesso**. Cadastro e reativação de funcionários dispensam email. O endpoint de edição de email de funcionário foi removido.
 
 A recuperação retorna `sent:true` somente depois de o serviço SMTP aceitar o envio. A interface abre um popup de confirmação com o endereço destinatário. Falhas de envio retornam 503, removem o desafio incompleto e orientam uma nova tentativa após cinco minutos. O intervalo continua registrado no banco para evitar emails duplicados quando a conexão se interrompe após o provedor aceitar a mensagem.
 

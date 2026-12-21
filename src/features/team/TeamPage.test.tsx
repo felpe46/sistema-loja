@@ -31,11 +31,6 @@ function team({ removed = false, failRemoval = false, failReactivation = false, 
       activeUsers = [...activeUsers, created];
       return response(created);
     }
-    if (url === '/api/staff/2/email' && options?.method === 'POST') {
-      const { email } = JSON.parse(String(options.body));
-      activeUsers = activeUsers.map((user) => user.id === employee.id ? { ...user, email } : user);
-      return response({});
-    }
     if (url === '/api/staff/2/password' && options?.method === 'POST') return response({});
     if (url === '/api/staff') return response(activeUsers);
     throw Error('Consulta inesperada: ' + url);
@@ -77,7 +72,7 @@ it('reativa pela lista de inativos com senha temporária e atualiza as duas list
   expect(await within(inactive()).findByText('Nenhum usuário inativo')).toBeVisible();
   expect(screen.getByText('Conta de Maria reativada com sucesso.')).toBeVisible();
   expect(fetchMock).toHaveBeenCalledWith('/api/staff', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ name: 'Maria', login: 'maria', password: generated, email: 'maria@example.com', reactivate: true }),
+    method: 'POST', body: JSON.stringify({ name: 'Maria', login: 'maria', password: generated, reactivate: true }),
   }));
 });
 it('mantém a conta inativa quando a reativação falha e permite repetir a operação com a mesma chave', async () => {
@@ -101,7 +96,7 @@ it('cadastro cria novos funcionários e orienta a reativar logins inativos na se
   await user.click(within(active()).getByRole('button', { name: 'Cadastrar funcionário' }));
   const dialog = screen.getByRole('dialog', { name: 'Cadastrar funcionário' });
   await user.type(screen.getByLabelText('Nome'), 'João');
-  await user.type(screen.getByLabelText('Email'), 'joao@example.com');
+  expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
   await user.type(screen.getByLabelText('Usuário'), 'maria');
   const generated = (screen.getByLabelText('Senha temporária') as HTMLInputElement).value;
   await user.click(within(dialog).getByRole('button', { name: 'Cadastrar funcionário' }));
@@ -113,7 +108,7 @@ it('cadastro cria novos funcionários e orienta a reativar logins inativos na se
   expect(await within(active()).findByText('João')).toBeVisible();
   expect(within(inactive()).getByText('Maria')).toBeVisible();
   expect(fetchMock).toHaveBeenCalledWith('/api/staff', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ name: 'João', login: 'joao', password: generated, email: 'joao@example.com' }),
+    method: 'POST', body: JSON.stringify({ name: 'João', login: 'joao', password: generated }),
   }));
 });
 it('erro ao consultar inativos não oculta ativos e permite tentar novamente só nessa seção', async () => {
@@ -138,28 +133,19 @@ it('redefine o acesso com senha temporária sem remover o funcionário da equipe
   expect(fetchMock).toHaveBeenCalledWith('/api/staff/2/password', expect.objectContaining({ method: 'POST', body: JSON.stringify({ password }) }));
 });
 
-it('cadastra email de recuperação para funcionário existente', async () => {
-  const user = userEvent.setup(), fetchMock = team();
-  await user.click(await screen.findByRole('button', { name: 'Editar email de Maria' }));
-  const dialog = screen.getByRole('dialog', { name: 'Email de recuperação' });
-  await user.clear(within(dialog).getByLabelText('Email'));
-  await user.type(within(dialog).getByLabelText('Email'), 'maria@example.com');
-  await user.click(within(dialog).getByRole('button', { name: 'Salvar email' }));
-  expect(await screen.findByText('Email de recuperação atualizado.')).toBeVisible();
-  expect(await within(active()).findByText('maria@example.com')).toBeVisible();
-  expect(fetchMock).toHaveBeenCalledWith('/api/staff/2/email', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ email: 'maria@example.com' }),
-  }));
+it('oculta email e a edição de email dos funcionários existentes', async () => {
+  team();
+  await screen.findByText('Maria');
+  expect(screen.queryByText(employee.email)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Editar email/ })).not.toBeInTheDocument();
 });
 
-it('exige email ao reativar funcionário de cadastro antigo sem endereço', async () => {
+it('reativa funcionário de cadastro antigo sem email', async () => {
   const user = userEvent.setup(), fetchMock = team({ removed: true, missingEmail: true });
   await user.click(await within(inactive()).findByRole('button', { name: 'Reativar Maria' }));
   const dialog = screen.getByRole('dialog', { name: 'Reativar funcionário' });
-  await user.click(within(dialog).getByRole('button', { name: 'Confirmar reativação' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Informe um email válido para recuperação.');
-  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
-  await user.type(within(dialog).getByLabelText('Email'), 'maria@example.com');
+  expect(within(dialog).queryByLabelText('Email')).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole('button', { name: 'Confirmar reativação' }));
   expect(await screen.findByText('Conta de Maria reativada com sucesso.')).toBeVisible();
+  expect(fetchMock.mock.calls.some(([, options]) => String(options?.body ?? '').includes('email'))).toBe(false);
 });

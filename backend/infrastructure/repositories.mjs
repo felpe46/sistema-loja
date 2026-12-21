@@ -10,7 +10,7 @@ export function createRepositories({ get, all, run }) {
       run('INSERT INTO users(name,login,password,role) VALUES(?,?,?,?)', name, login, password, role)
         .lastInsertRowid,
     list: (active = 1) => all('SELECT id,name,login,role,email FROM users WHERE active=? ORDER BY id', active)
-      .map(({ email, ...user }) => ({ ...user, ...(email ? { email } : {}) })),
+      .map(({ email, ...user }) => ({ ...user, ...(user.role === 'admin' && email ? { email } : {}) })),
     reactivate: (id, password) => run(
       "UPDATE users SET password=?,active=1 WHERE id=? AND role='staff' AND active=0", password, id,
     ).changes,
@@ -79,7 +79,7 @@ export function createRepositories({ get, all, run }) {
         : "status='closed'";
       const values = query ? [query, number, number] : [];
       const total = get('SELECT count(*) AS total FROM orders WHERE ' + filter, ...values).total;
-      const rows = all(`SELECT id,order_number,customer,creator_name,dispatched_at,finish_day,total
+      const rows = all(`SELECT id,order_number,customer,creator_name,order_type,dispatched_at,finish_day,total
         FROM summaries WHERE id IN (SELECT id FROM orders WHERE ${filter}
           ORDER BY finished DESC,id DESC LIMIT ? OFFSET ?) ORDER BY finished DESC,id DESC`,
         ...values, size, (page - 1) * size);

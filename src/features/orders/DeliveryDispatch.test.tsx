@@ -173,7 +173,7 @@ it('separa pedidos feitos dos despachados sem abrir nem oferecer o WhatsApp', as
   expect(await within(screen.getByRole('region', { name: 'Pedidos despachados' })).findByRole('heading', { name: 'Bruno' })).toBeVisible();
   expect(screen.getByRole('link', { name: /Novo pedido/ })).toHaveAttribute('href', '/pedidos/novo?tipo=delivery');
   await user.keyboard('[End]');
-  expect(pickupTab).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: /Salão/ })).toHaveAttribute('aria-selected', 'true');
   await user.keyboard('[Home]');
   expect(deliveryTab).toHaveAttribute('aria-selected', 'true');
   await user.type(screen.getByRole('textbox', { name: 'Buscar cliente pelo nome' }), 'ana');

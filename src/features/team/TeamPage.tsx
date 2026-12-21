@@ -16,7 +16,7 @@ function TeamMember({ user, inactive = false, children }: {
       <div className="grow">
         <strong>{user.name}</strong>
         <small>{user.login}</small>
-        <small>{user.email || 'Email de recuperação pendente'}</small>
+        {user.role === 'admin' && user.email ? <small>{user.email}</small> : null}
       </div>
       <span className="tag">{inactive ? 'Inativo' : user.role === 'admin' ? 'Administrador' : 'Funcionário'}</span>
       {children}
@@ -31,12 +31,10 @@ export function TeamPage() {
     [removing, setRemoving] = useState<User | null>(null),
     [reactivating, setReactivating] = useState<User | null>(null),
     [resetting, setResetting] = useState<User | null>(null),
-    [editingEmail, setEditingEmail] = useState<User | null>(null),
     [credentials, setCredentials] = useState<{ login: string; password: string } | null>(null),
     [notice, setNotice] = useState('');
   const [name, setName] = useState(''),
     [login, setLogin] = useState(''),
-    [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [newPassword, setNewPassword] = useState(''),
     [fields, setFields] = useState<Record<string, string>>({}),
@@ -57,18 +55,16 @@ export function TeamPage() {
       next.login = 'Use 2 a 40 letras minúsculas sem acento, números, pontos, hífens ou sublinhados.';
     else if (inactive.data?.some((user) => user.login === login))
       next.login = 'Este usuário está inativo. Use Reativar na lista de usuários inativos.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = 'Informe um email válido para recuperação.';
     if (Array.from(password).length < 8) next.password = 'Use pelo menos 8 caracteres.';
     setFields(next);
     if (Object.keys(next).length) return;
     setBusy(true);
     setError('');
     try {
-      await shopService.addStaff({ name, login, password, email: email.trim() });
+      await shopService.addStaff({ name, login, password });
       setNotice('Funcionário cadastrado com sucesso.');
       setCredentials({ login, password });
       setAdding(false);
-      setEmail('');
       setName('');
       setLogin('');
       setPassword('');
@@ -78,17 +74,6 @@ export function TeamPage() {
     } finally {
       setBusy(false);
     }
-  }
-  async function saveEmail(event: FormEvent) {
-    event.preventDefault();
-    if (!editingEmail || busy) return;
-    setBusy(true); setError('');
-    try {
-      await securityService.updateStaffEmail(editingEmail.id, email);
-      setEditingEmail(null); setEmail(''); setNotice('Email de recuperação atualizado.');
-      await refreshTeam();
-    } catch (problem) { setError((problem as Error).message); }
-    finally { setBusy(false); }
   }
   async function remove(event: FormEvent) {
     event.preventDefault();
@@ -109,10 +94,6 @@ export function TeamPage() {
   async function reactivate(event: FormEvent) {
     event.preventDefault();
     if (!reactivating || busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setFields({ email: 'Informe um email válido para recuperação.' });
-      return;
-    }
     if (Array.from(newPassword).length < 8) {
       setFields({ newPassword: 'Use pelo menos 8 caracteres.' });
       return;
@@ -122,7 +103,7 @@ export function TeamPage() {
     setFields({});
     try {
       const result = await shopService.addStaff({
-        name: reactivating.name, login: reactivating.login, password: newPassword, email: email.trim(), reactivate: true,
+        name: reactivating.name, login: reactivating.login, password: newPassword, reactivate: true,
       });
       setNotice('Conta de ' + result.name + ' reativada com sucesso.');
       setCredentials({ login: reactivating.login, password: newPassword });
@@ -148,7 +129,6 @@ export function TeamPage() {
             </div>
             <button className="btn primary" onClick={() => {
               resetFeedback();
-              setEmail('');
               setPassword(temporaryPassword());
               setAdding(true);
             }}>
@@ -158,10 +138,6 @@ export function TeamPage() {
           <ResourceStatus {...active} retry={active.refresh} />
           {active.data?.map((user) => (
             <TeamMember key={user.id} user={user}>
-              {user.role === 'staff' ? <button type="button" className="btn secondary"
-                aria-label={'Editar email de ' + user.name} onClick={() => {
-                  resetFeedback(); setEmail(user.email || ''); setEditingEmail(user);
-                }}>Email de recuperação</button> : null}
               {user.role === 'staff' ? <button type="button" className="btn secondary"
                 aria-label={'Redefinir acesso de ' + user.name} onClick={() => {
                   resetFeedback(); setNewPassword(temporaryPassword()); setResetting(user);
@@ -194,7 +170,7 @@ export function TeamPage() {
                   aria-label={'Reativar ' + user.name} onClick={() => {
                     resetFeedback();
                     setNewPassword(temporaryPassword());
-                    setEmail(user.email || ''); setReactivating(user);
+                    setReactivating(user);
                   }}>
                   Reativar
                 </button>
@@ -242,9 +218,6 @@ export function TeamPage() {
             <div className="dialog-body">
               <p><strong>{reactivating.name}</strong> · Usuário: {reactivating.login}</p>
               <p className="hint">A conta voltará para usuários ativos. O nome e o histórico serão mantidos. A senha temporária vale por uma hora e deverá ser trocada no primeiro acesso.</p>
-              <Field label="Email" name="reactivation-email" error={fields.email}>
-                <input id="reactivation-email" type="email" value={email} maxLength={254} autoComplete="email" onChange={(event) => setEmail(event.target.value)} required />
-              </Field>
               <Field label="Senha temporária" name="reactivation-password" error={fields.newPassword}>
                 <input id="reactivation-password" type="text" value={newPassword} readOnly autoComplete="off" />
               </Field>
@@ -279,15 +252,6 @@ export function TeamPage() {
           <footer className="dialog-foot"><button className="btn primary" disabled={busy}>{busy ? 'Aguarde…' : 'Confirmar redefinição'}</button></footer>
         </form>
       </Modal> : null}
-      {editingEmail ? <Modal title="Email de recuperação" onClose={() => { if (!busy) setEditingEmail(null); }}>
-        <form onSubmit={saveEmail}>
-          <div className="dialog-body"><p>{editingEmail.name}</p>
-            <Field label="Email" name="staff-recovery-email"><input id="staff-recovery-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required /></Field>
-            <ErrorMessage message={error} />
-          </div>
-          <footer className="dialog-foot"><button className="btn primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar email'}</button></footer>
-        </form>
-      </Modal> : null}
       {credentials ? <Modal title="Entregar acesso temporário" onClose={() => setCredentials(null)}>
         <div className="dialog-body"><p>Entregue estes dados somente ao funcionário. A senha não será exibida novamente nesta tela após fechar.</p>
           <p>Usuário: <strong>{credentials.login}</strong></p>
@@ -311,9 +275,6 @@ export function TeamPage() {
               <Field label="Usuário" name="staff-login" error={fields.login}>
                 <input id="staff-login" value={login} maxLength={40} autoComplete="off"
                   autoCapitalize="none" onChange={(event) => setLogin(event.target.value)} />
-              </Field>
-              <Field label="Email" name="staff-email" error={fields.email}>
-                <input id="staff-email" type="email" value={email} maxLength={254} autoComplete="email" onChange={(event) => setEmail(event.target.value)} required />
               </Field>
               <Field label="Senha temporária" name="staff-password" error={fields.password}>
                 <input id="staff-password" type="text" value={password} readOnly autoComplete="off" />

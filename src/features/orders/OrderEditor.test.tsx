@@ -100,7 +100,7 @@ it('cria delivery e imprime logo após salvar sem abrir os detalhes nem duplicar
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Voltar' }));
   expect(screen.getByRole('heading', { name: 'Pedido criado' })).toBeVisible();
   expect(fetchMock.mock.calls.filter(([input]) => input === '/api/orders')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'Voltar aos pedidos' })).toHaveAttribute('href', '/pedidos');
+  expect(screen.getByRole('link', { name: 'Voltar aos pedidos' })).toHaveAttribute('href', '/pedidos?tipo=delivery');
   expect(fetchMock).toHaveBeenCalledWith('/api/orders', expect.objectContaining({
     body: expect.stringContaining('"delivery_address":"Rua não cadastrada"'),
   }));

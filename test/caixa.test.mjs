@@ -602,7 +602,7 @@ test('administrador reativa funcionário removido com nova senha e preserva iden
   assert.equal(f.s.staff(f.admin, 'inactive').length, 1);
   assert.equal(f.s.session(token), undefined);
   const key = randomUUID(), result = await f.act(f.admin, 'staff', data, key);
-  assert.deepEqual(result, { id: f.employee.id, name: 'Maria', login: 'maria', role: 'staff', email: 'maria@example.com', must_change_password: true, mfa_enabled: false, needs_mfa_setup: false, reactivated: true });
+  assert.deepEqual(result, { id: f.employee.id, name: 'Maria', login: 'maria', role: 'staff', must_change_password: true, mfa_enabled: false, needs_mfa_setup: false, reactivated: true });
   assert.deepEqual(f.act(f.admin, 'staff', data, key), result);
   assert.equal(f.s.staff(f.admin, 'inactive').length, 0);
   assert.equal(f.s.staff(f.admin).length, 2);

@@ -9,9 +9,8 @@ export async function securityRoutes({ req, url, user, store, context, body, jso
   if (method !== 'POST') return false;
   const routes = new Set(['/api/security/email/code', '/api/security/activity', '/api/security/password', '/api/security/reauth',
     '/api/security/mfa/enrollment', '/api/security/mfa/confirm', '/api/security/recovery-codes', '/api/security/sessions/revoke-others']);
-  const email = path.match(/^\/api\/staff\/(\d+)\/email$/);
   const reset = path.match(/^\/api\/staff\/(\d+)\/password$/), revoke = path.match(/^\/api\/security\/sessions\/([a-f0-9]{32})\/revoke$/);
-  if (!routes.has(path) && !reset && !revoke && !email) return false;
+  if (!routes.has(path) && !reset && !revoke) return false;
   const data = await body(req);
   user = account.live(user);
   if (path === '/api/security/email/code') { json(200, await account.requestEmailConfirmation(user, data, context)); return true; }
@@ -23,7 +22,6 @@ export async function securityRoutes({ req, url, user, store, context, body, jso
   account.access(user);
   if (path === '/api/security/recovery-codes') { json(200, account.regenerateRecovery(user, context)); return true; }
   if (path === '/api/security/sessions/revoke-others') { json(200, account.revokeOthers(user, context)); return true; }
-  if (email) { json(200, account.updateStaffEmail(user, Number(email[1]), data, context)); return true; }
   if (reset) {
     check(req.headers['idempotency-key'], 'Identificador de operação inválido.');
     json(200, await account.resetStaff(user, Number(reset[1]), data, context, req.headers['idempotency-key'])); return true;

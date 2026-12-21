@@ -4,6 +4,13 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
+## 1.3.0 — 2026-12-21
+
+- Pedidos do Salão com identificação pelo nome, acréscimos após a confirmação e pagamento a qualquer momento.
+- Fila de comandas automáticas para a impressora térmica configurada no computador da loja, com estado e reimpressão no pedido.
+- Interface do Salão adaptada para celulares e selecionada por padrão em telas móveis.
+- Email e recuperação por email reservados ao administrador; acesso dos funcionários por usuário e senha.
+
 ## 1.2.0 — 2026-12-21
 
 - Sincronização dos pedidos por SSE no painel, nos detalhes, no editor e no histórico.

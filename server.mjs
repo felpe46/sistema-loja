@@ -19,6 +19,7 @@ import { mkdir, readdir, rename, rm, stat, copyFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { backup } from 'node:sqlite';
 import { openStore, Problem, check } from './store.mjs';
+import { startWindowsPrinting } from './backend/infrastructure/windows-printing.mjs';
 
 process.umask(0o077);
 const configFile = process.env.COMANDA_CONFIG_FILE || path.join(os.homedir(), '.config/comanda-loja.env');
@@ -314,8 +315,10 @@ const maintenance = setInterval(() => {
 }, 15000);
 const listener = listenerOptions(port, bind);
 if (listener.fd) check(tlsKey, 'O socket de produção exige certificado HTTPS.');
+const stopPrinting = startWindowsPrinting(store.printing);
 server.listen(listener, () => console.log('Comanda disponível na porta ' + server.address().port));
 function stop() {
+  stopPrinting();
   clearInterval(maintenance);
   clearTimeout(rollover);
   orderEvents.close();

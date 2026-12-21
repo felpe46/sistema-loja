@@ -1,6 +1,6 @@
 # Segurança das contas e acesso local
 
-O Comanda mantém contas, sessões, contadores de tentativas e auditoria no SQLite deste Windows. Funcionários entram com usuário e senha, sem código adicional. O administrador confirma o acesso com código enviado por email quando há endereço cadastrado, ou pelo aplicativo autenticador TOTP nas contas administrativas antigas sem email. A recuperação de senha por email continua disponível para todas as contas com endereço cadastrado. O atendimento público usa Cloudflare Tunnel, inclusive em redes móveis.
+O Comanda mantém contas, sessões, contadores de tentativas e auditoria no SQLite deste Windows. Funcionários entram com usuário e senha, sem código adicional. O administrador confirma o acesso com código enviado por email quando há endereço cadastrado, ou pelo aplicativo autenticador TOTP nas contas administrativas antigas sem email. A recuperação de senha por email está disponível apenas para o administrador. O atendimento público usa Cloudflare Tunnel, inclusive em redes móveis.
 
 ## Primeira entrada após a atualização
 
@@ -14,9 +14,9 @@ Até concluir essas etapas, a API e as rotas da interface permitem apenas as fun
 
 ## Funcionários e recuperação
 
-Em **Equipe**, o cadastro pede o email do funcionário para recuperação de senha e gera uma senha temporária aleatória de 24 caracteres, com validade de uma hora e troca obrigatória. Depois da troca, o funcionário usa somente usuário e senha para entrar, inclusive se uma conta antiga tiver autenticador configurado. As ações de reativação e redefinição de acesso continuam disponíveis. Para cadastros existentes, o administrador usa **Email de recuperação** para registrar ou corrigir o endereço, com confirmação recente.
+Em **Equipe**, o cadastro solicita nome e usuário e gera uma senha temporária aleatória de 24 caracteres, com validade de uma hora e troca obrigatória. O funcionário entra com usuário e senha. Se esquecer a senha, o administrador usa **Redefinir acesso** e entrega uma nova senha temporária. A reativação também gera uma senha temporária. A atualização remove emails e desafios de recuperação por email dos funcionários existentes.
 
-Na tela de login, **Recuperar conta** solicita usuário e email. Contas ativas de qualquer perfil recebem um link de uso único para definir **Nova senha** e **Confirmar senha**. O link expira em cinco minutos e o intervalo de envio é compartilhado com os outros emails da conta, persistindo após reiniciar. A recuperação informa quando o usuário não existe, a conta está inativa, o email está ausente ou não corresponde ao cadastro. Solicitações durante o intervalo recebem uma orientação para aguardar cinco minutos. O popup de confirmação aparece após o serviço SMTP aceitar o envio. Falhas orientam uma nova tentativa após esse prazo.
+Na tela de login, **Recuperar conta** solicita usuário e email. A conta administrativa ativa recebe um link de uso único para definir **Nova senha** e **Confirmar senha**. O link expira em cinco minutos e o intervalo de envio é compartilhado com os outros emails da conta, persistindo após reiniciar. A recuperação informa quando o usuário não existe, a conta está inativa, o email está ausente ou não corresponde ao cadastro. Solicitações durante o intervalo recebem uma orientação para aguardar cinco minutos. O popup de confirmação aparece após o serviço SMTP aceitar o envio. Falhas orientam uma nova tentativa após esse prazo.
 
 O servidor valida o link antes de exibir o formulário e novamente ao confirmar. O token aleatório de 32 bytes fica no fragmento do link e seu hash é armazenado no banco, vinculado ao email e à versão da senha. Confirmar a redefinição encerra as sessões e invalida os demais links, códigos e confirmações de navegador. A confirmação adicional da conta administrativa continua ativa. Contas inativas permanecem bloqueadas.
 

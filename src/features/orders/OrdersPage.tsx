@@ -6,33 +6,35 @@ import { createOrderBoardLoader } from '../../services/shop';
 import { useOrderResource } from './useOrderUpdates';
 import { Empty, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, normalize, time } from '../../domain/format';
-const orderTabs = [{ type: 'delivery', label: 'Delivery' }, { type: 'local', label: 'Retirada' }] as const;
+import { defaultOrderType, orderLabels, orderType } from '../../domain/order-type';
+import type { OrderType } from '../../domain/models';
+import { PrintPending } from './PrintJobs';
+const orderTabs = ['delivery', 'local', 'salao'] as const;
+const titles = { delivery: 'Pedidos do delivery', local: 'Pedidos para retirada', salao: 'Pedidos do Salão' };
 export function OrdersPage() {
   const [params, setParams] = useSearchParams();
-  const selectedType = params.get('tipo') === 'local' ? 'local' : 'delivery';
+  const selectedType = orderType(params.get('tipo'), defaultOrderType());
   const [loadBoard] = useState(createOrderBoardLoader);
   const resource = useOrderResource(loadBoard),
     [query, setQuery] = useState(''),
     [lastDispatch, setLastDispatch] = useState<DispatchResult | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const allOrders = resource.data?.orders ?? [];
-  const deliveryCount = allOrders.filter((order) => order.order_type === 'delivery').length;
   const search = normalize(query);
   const orders = allOrders.filter((order) =>
-    (order.order_type === 'delivery' ? 'delivery' : 'local') === selectedType &&
+    order.order_type === selectedType &&
     normalize(order.customer).includes(search));
   const dispatchedOrders = resource.data?.dispatched.filter((order) => normalize(order.customer).includes(search)) ?? [];
-  function selectType(type: 'local' | 'delivery') {
+  function selectType(type: OrderType) {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      if (type === 'local') next.set('tipo', type);
-      else next.delete('tipo');
+      next.set('tipo', type);
       return next;
     });
   }
   return (
     <>
-      <PageHeader title={selectedType === 'delivery' ? 'Pedidos do delivery' : 'Pedidos para retirada'} eyebrow="Atendimento">
+      <PageHeader title={titles[selectedType]} eyebrow="Atendimento">
         <Link className="btn primary" to={'/pedidos/novo?tipo=' + selectedType}>
           ＋ Novo pedido
         </Link>
@@ -40,19 +42,22 @@ export function OrdersPage() {
       <DispatchNotice result={lastDispatch} />
       <section className="box">
         <div className="order-tabs" role="tablist" aria-label="Tipo de atendimento">
-          {orderTabs.map(({ type, label }, index) => <button key={type} type="button" role="tab"
+          {orderTabs.map((type, index) => <button key={type} type="button" role="tab"
             id={'orders-tab-' + type} aria-selected={selectedType === type} aria-controls="orders-panel"
             tabIndex={selectedType === type ? 0 : -1} ref={(node) => { tabRefs.current[index] = node; }}
             onClick={() => selectType(type)} onKeyDown={(event) => {
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1
-                : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? 1 - index : null;
+              const last = orderTabs.length - 1;
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+                : event.key === 'ArrowLeft' ? (index + last) % orderTabs.length
+                : event.key === 'ArrowRight' ? (index + 1) % orderTabs.length : null;
               if (next === null) return;
-              event.preventDefault(); selectType(orderTabs[next].type); tabRefs.current[next]?.focus();
+              event.preventDefault(); selectType(orderTabs[next]); tabRefs.current[next]?.focus();
             }}>
-            {label} <span className="order-tab-count">{type === 'delivery' ? deliveryCount : allOrders.length - deliveryCount}</span>
+            {orderLabels[type]} <span className="order-tab-count">{allOrders.filter((order) => order.order_type === type).length}</span>
           </button>)}
         </div>
         <div id="orders-panel" role="tabpanel" aria-labelledby={'orders-tab-' + selectedType}>
+        {selectedType === 'salao' ? <PrintPending /> : null}
         <div className="box-top">
           <label className="search">
             <input
@@ -98,7 +103,7 @@ export function OrdersPage() {
                   <Link className="order-card" key={order.id} to={'/pedidos/' + order.id}>
                     <div className="card-top">
                       <span className="number">#{order.order_number ?? order.id}</span>
-                      <span className="tag">{order.paid ? 'Parcialmente pago' : 'Em aberto'}</span>
+                      <span className="tag">{order.paid ? 'Parcialmente pago' : selectedType === 'salao' ? 'A pagar' : 'Em aberto'}</span>
                     </div>
                     <h3>{order.customer}</h3>
                     <p>
@@ -113,8 +118,9 @@ export function OrdersPage() {
               </div>
             ) : (
               <Empty title={query ? selectedType === 'delivery' ? 'Nenhum pedido feito encontrado' : 'Nenhum pedido encontrado'
-                : selectedType === 'delivery' ? 'Nenhum delivery em preparo' : 'Nenhum pedido para retirada em aberto'}>
-                {selectedType === 'delivery' ? 'Os pedidos aparecem aqui até o despacho.' : 'Os pedidos para retirada ficam aqui até a finalização.'}
+                : selectedType === 'delivery' ? 'Nenhum delivery em preparo' : selectedType === 'salao'
+                  ? 'Nenhum pedido do Salão a pagar' : 'Nenhum pedido para retirada em aberto'}>
+                {selectedType === 'delivery' ? 'Os pedidos aparecem aqui até o despacho.' : 'Os pedidos ficam aqui até a quitação.'}
               </Empty>
             )}
           </>

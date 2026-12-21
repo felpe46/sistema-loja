@@ -10,6 +10,7 @@ import type {
   Product,
   MutationResult,
   Report,
+  PrintJob,
 } from '../domain/models';
 export interface LoginResult { user?: User; requires_mfa?: boolean; challenge?: string; mfa_method?: 'email' | 'totp'; }
 export interface DeliveryLocations {
@@ -89,18 +90,27 @@ export const shopService = {
   order: (id: number, signal?: AbortSignal) => request<Order>('/orders/' + id, { signal }),
   orderHistory: (query: string, page: number, signal?: AbortSignal) =>
     request<{
-      items: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'creator_name' | 'dispatched_at' | 'finish_day' | 'total'>[];
+      items: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'creator_name' | 'dispatched_at' | 'finish_day' | 'total' | 'order_type'>[];
       total: number;
       page: number;
       pageSize: number;
     }>(
       '/orders/history?' + new URLSearchParams({ q: query, page: String(page), pageSize: '50' }), { signal }),
-  createOrder: (data: unknown) => mutate<{ id: number; order_number?: number }>('POST', '/orders', data),
+  printJobs: (id: number, signal: AbortSignal) =>
+    request<{ configured: boolean; jobs: PrintJob[] }>('/orders/' + id + '/print-jobs', { signal }),
+  printPending: (signal: AbortSignal) => request<{
+    configured: boolean;
+    orders: { id: number; customer: string; order_number: number; pending: number }[];
+  }>('/orders/print-pending', { signal }),
+  reprint: (id: number, job: number) =>
+    mutate('POST', '/orders/' + id + '/print-jobs/' + job + '/reprint', {}),
+  createOrder: (data: unknown, key?: string) =>
+    mutate<{ id: number; order_number?: number; print_job?: number }>('POST', '/orders', data, key),
   updateOrder: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id, data),
   updateDeliveryChange: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id + '/change', data),
   deleteOrder: (id: number, data: unknown) => mutate<MutationResult>('DELETE', '/orders/' + id, data),
-  addItems: (id: number, data: unknown) =>
-    mutate<MutationResult>('POST', '/orders/' + id + '/items', data),
+  addItems: (id: number, data: unknown, key?: string) =>
+    mutate<MutationResult>('POST', '/orders/' + id + '/items', data, key),
   editItem: (id: number, line: number, data: unknown) =>
     mutate<MutationResult>('PATCH', '/orders/' + id + '/items/' + line, data),
   removeItem: (id: number, line: number, data: unknown) =>

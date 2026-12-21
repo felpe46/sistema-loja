@@ -87,7 +87,7 @@ export function LoginPage() {
           <p className="eyebrow">{setup ? 'Primeiro acesso' : 'Área da equipe'}</p>
           <h1>{challenge ? 'Confirme seu acesso' : recovering ? 'Recuperar conta' : setup ? 'Configure o balcão' : 'Entrar no balcão'}</h1>
           <p className="lead">
-            {challenge ? (emailConfirmation ? 'Enviamos um código de seis dígitos para seu email. Ele vale por cinco minutos.' : 'Informe o código. Nas próximas 16 horas, você poderá entrar neste navegador só com sua senha.') : recovering ? 'Receba por email um link para redefinir sua senha.' : setup
+            {challenge ? (emailConfirmation ? 'Enviamos um código de seis dígitos para seu email. Ele vale por cinco minutos.' : 'Informe o código. Nas próximas 16 horas, você poderá entrar neste navegador só com sua senha.') : recovering ? 'Recupere o acesso administrativo pelo email cadastrado.' : setup
               ? 'Crie sua conta administrativa.'
               : 'Use sua conta da loja para acessar os pedidos e o caixa.'}
           </p>
@@ -104,7 +104,7 @@ export function LoginPage() {
                 </Field>
               ) : recovering ? (
                 <>
-                  <p className="hint">Informe seu usuário e o email cadastrado na conta. Enviaremos um link para redefinir sua senha, válido por cinco minutos.</p>
+                  <p className="hint">A recuperação por email está disponível para o administrador. Funcionários devem pedir ao administrador para redefinir o acesso em Equipe.</p>
                   <Field label="Usuário" name="recovery-login" error={fields.login}>
                     <input id="recovery-login" value={login} maxLength={40} autoComplete="username" onChange={(event) => setLogin(event.target.value)} required />
                   </Field>

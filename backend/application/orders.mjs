@@ -50,7 +50,7 @@ export function createOrders(repository, products, delivery, settings) {
   function execute(action, data, user, day, now) {
     if (action === 'open') {
       const type = data.order_type ?? 'local';
-      check(['local', 'delivery'].includes(type), 'Tipo de pedido inválido.');
+      check(['local', 'delivery', 'salao'].includes(type), 'Tipo de pedido inválido.');
       const phone = type === 'delivery' ? field(data.delivery_phone, 'telefone', 40) : '';
       const phoneKey = phone.replace(/\D/g, '');
       if (type === 'delivery') check(/^\d{10,11}$/.test(phoneKey), 'Informe um telefone com DDD válido.');
@@ -128,7 +128,8 @@ export function createOrders(repository, products, delivery, settings) {
       );
     } else {
       check(
-        order.status === 'open' || (user.role === 'admin' && order.status === 'closed'),
+        order.status === 'open' || (order.status === 'closed' &&
+          (user.role === 'admin' || (order.order_type === 'salao' && action === 'add'))),
         'Este pedido já foi encerrado.',
         409,
       );
@@ -148,6 +149,8 @@ export function createOrders(repository, products, delivery, settings) {
         repository.rename(order.id, name);
         log('Nome do cliente alterado de ' + order.customer + ' para ' + name);
       } else if (action === 'add') {
+        if (order.order_type === 'salao' && data.opened !== undefined)
+          check(data.opened === order.opened, 'O pedido foi substituído. Abra a comanda atual.', 409);
         addItems(order.id, data.items);
         log('Produtos adicionados ao pedido');
       } else if (action === 'editLine' || action === 'reduce') {

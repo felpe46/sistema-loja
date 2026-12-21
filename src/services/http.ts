@@ -35,9 +35,9 @@ export async function request<T>(path: string, options: RequestInit = {}, retry 
   return body as T;
 }
 const pendingKeys = new Map<string, string>();
-export async function mutate<T>(method: string, path: string, data: unknown): Promise<T> {
+export async function mutate<T>(method: string, path: string, data: unknown, operationKey?: string): Promise<T> {
   const signature = JSON.stringify([method, path, data]);
-  let key = pendingKeys.get(signature);
+  let key = operationKey ?? pendingKeys.get(signature);
   if (!key) {
     key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
       n.toString(16).padStart(2, '0'),

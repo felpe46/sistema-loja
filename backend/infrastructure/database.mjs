@@ -124,6 +124,13 @@ export function openDatabase(file) {
       CREATE INDEX IF NOT EXISTS security_events_at ON security_events(at);
     `);
     addColumns('security_challenges', { attempts: 'INTEGER NOT NULL DEFAULT 0' });
+    if (!get("SELECT value FROM security_meta WHERE key='admin_email_only_v1'")) {
+      run("UPDATE users SET email=NULL WHERE role='staff'");
+      run(`DELETE FROM security_challenges WHERE user_id IN (SELECT id FROM users WHERE role='staff')
+        AND kind IN ('password-reset','post-reset-login','login-email','reauth-email')`);
+      run("DELETE FROM email_delivery_limits WHERE user_id IN (SELECT id FROM users WHERE role='staff')");
+      run("INSERT INTO security_meta(key,value) VALUES('admin_email_only_v1','1')");
+    }
     addColumns('delivery_neighborhoods', {
       delivery_fee: 'INTEGER NOT NULL DEFAULT 0 CHECK(delivery_fee>=0)',
     });
@@ -171,6 +178,25 @@ export function openDatabase(file) {
     for (const order of all('SELECT id,opened FROM orders WHERE order_day IS NULL OR order_number IS NULL'))
       run('UPDATE orders SET order_day=?,order_number=? WHERE id=?', naturalDay(order.opened), order.id, order.id);
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS order_day_number ON orders(order_day,order_number)');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS print_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        actor INTEGER NOT NULL REFERENCES users(id),
+        original_id INTEGER,
+        kind TEXT NOT NULL CHECK(kind IN ('initial','addition','copy')),
+        payload TEXT NOT NULL,
+        created INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','sent','failed','uncertain')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt INTEGER NOT NULL DEFAULT 0,
+        destination TEXT,
+        error TEXT,
+        resolved INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS print_order ON print_jobs(order_id,id);
+      CREATE INDEX IF NOT EXISTS print_pending ON print_jobs(status,id);
+    `);
   });
   return { db, get, all, run, tx };
 }

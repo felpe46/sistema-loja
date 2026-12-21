@@ -22,12 +22,13 @@ export interface Product {
   category: string;
   price: number;
 }
+export type OrderType = 'local' | 'delivery' | 'salao';
 export interface OrderSummary {
   id: number;
   order_number?: number;
   order_day?: string;
   customer: string;
-  order_type: 'local' | 'delivery';
+  order_type: OrderType;
   delivery_phone: string;
   delivery_address: string;
   delivery_number: string;
@@ -61,7 +62,7 @@ export interface OrderLine {
 export interface Payment {
   id: number;
   order_id: number;
-  order_type?: 'local' | 'delivery';
+  order_type?: OrderType;
   user_id: number;
   day: string;
   at: number;
@@ -131,6 +132,15 @@ export interface DraftItem {
 export interface MutationResult {
   id?: number;
   status?: OrderSummary['status'];
+  print_job?: number;
+}
+
+export interface PrintJob {
+  id: number;
+  kind: 'initial' | 'addition' | 'copy';
+  created: number;
+  status: 'queued' | 'sending' | 'sent' | 'failed' | 'uncertain';
+  error: string | null;
 }
 
 export interface DispatchPreview {

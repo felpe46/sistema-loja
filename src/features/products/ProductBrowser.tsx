@@ -26,7 +26,7 @@ export function ProductBrowser({
     setCategory(value);
     const section = sections.current.get(value),
       container = scroller.current;
-    if (compact && container && section) {
+    if (compact && container && section && getComputedStyle(container).overflowY === 'auto') {
       container.scrollTo({
         top:
           container.scrollTop +

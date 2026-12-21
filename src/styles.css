@@ -1931,6 +1931,57 @@ a:focus-visible {
   font-size: .8rem;
 }
 .order-tabs [aria-selected='true'] .order-tab-count { background: #ffffff26; color: white; }
+.print-jobs { margin-top: 16px; max-width: 850px; }
+.print-jobs h2 { font-size: 1.15rem; margin-bottom: 8px; }
+.print-job { flex-wrap: wrap; }
+.print-job .grow { min-width: min(100%, 165px); }
+.print-job small { overflow-wrap: anywhere; }
+.salao-review { margin-top: 12px; }
+.salao-review summary, .print-pending summary { min-height: 44px; align-content: center; }
+
+@media (max-width: 730px), (hover: none) and (max-height: 520px) {
+  .order-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 8px;
+    gap: 4px;
+  }
+  .order-tabs [role='tab'] {
+    flex-wrap: wrap;
+    min-width: 0;
+    column-gap: 4px;
+    row-gap: 1px;
+    padding: 6px 2px;
+    font-size: 0.875rem;
+  }
+  .order-tab-count { padding-inline: 4px; }
+  .salao-editor, .salao-editor .order-catalog-scroll { max-height: none; overflow: visible; }
+  .salao-editor .order-menu-navigation { position: static; }
+  .salao-editor .cart-summary { order: 0; }
+  .salao-editor .editor-footer {
+    flex-wrap: wrap;
+    background: var(--white);
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+  .salao-editor:not(.checkout-editor):not(:has(input:focus)) .editor-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
+  .salao-editor .editor-footer .primary { margin-left: auto; }
+  .salao-editor .icon-btn, .order-detail .icon-btn { min-width: 44px; min-height: 44px; }
+  .salao-editor .text-btn, .order-detail .text-btn, .print-jobs .text-btn { min-height: 44px; }
+  .order-editor input:not([type='radio']), .order-editor select, dialog input, dialog textarea,
+  .order-editor textarea, .box-top .search input { font-size: 16px; }
+  dialog .dialog-foot { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  dialog:has(input:focus, textarea:focus) .dialog-foot { position: static; }
+  .nav-item, .page-head .btn { min-height: 44px; }
+}
+
+@media (max-width: 390px) {
+  .salao-editor .editor-footer > .btn { flex: 1 0 100%; }
+  .print-job .btn { width: 100%; }
+}
 
 .receipt-preview { background: var(--paper); }
 .order-receipt {

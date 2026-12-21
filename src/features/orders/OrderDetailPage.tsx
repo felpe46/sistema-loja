@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Order, OrderLine, Payment } from '../../domain/models';
 import { useSession } from '../auth/useSession';
 import { shopService } from '../../services/shop';
@@ -10,6 +10,8 @@ import { DispatchNotice, DispatchOrderButton } from './DispatchOrderButton';
 import type { DispatchResult } from '../../domain/models';
 import { OrderPrintDialog } from './OrderPrintDialog';
 import { ItemForm } from './ItemForm';
+import { orderBoardUrl, orderLabels } from '../../domain/order-type';
+import { PrintJobs } from './PrintJobs';
 
 type Operation = {
   type: 'pay' | 'remove' | 'refund' | 'delete' | 'rename' | 'change';
@@ -29,17 +31,20 @@ export function OrderDetailPage() {
     [editing, setEditing] = useState<{ order: Order; line: OrderLine } | null>(null);
   const order = resource.data,
     admin = state.session?.user?.role === 'admin';
+  const [params] = useSearchParams();
+  const salao = order?.order_type === 'salao';
   async function updated(status?: Order['status']) {
     setOperation(null);
-    if (status === 'deleted' || status === 'cancelled') navigate(order?.order_type === 'delivery' ? '/pedidos' : '/pedidos?tipo=local');
+    if (status === 'deleted' || status === 'cancelled') navigate(orderBoardUrl(order?.order_type));
     else if (!resource.live) await resource.refresh(true);
   }
   const editable = order?.status === 'open' || (admin && order?.status === 'closed' && !order.dispatched_at);
+  const canAdd = editable || (salao && order?.status === 'closed');
   return (
     <>
       <PageHeader title={order?.customer || 'Pedido'} eyebrow="Atendimento">
-        {order ? <button type="button" className="btn secondary" onClick={() => setPrintOrder(order)}>Imprimir comanda</button> : null}
-        <BackLink to={!admin && order?.status === 'closed' ? '/pedidos-finalizados' : order?.order_type === 'delivery' ? '/pedidos' : '/pedidos?tipo=local'} />
+        {order && !salao ? <button type="button" className="btn secondary" onClick={() => setPrintOrder(order)}>Imprimir comanda</button> : null}
+        <BackLink to={!admin && order?.status === 'closed' ? '/pedidos-finalizados' : orderBoardUrl(order?.order_type)} />
       </PageHeader>
       <ResourceStatus
         loading={resource.loading && !order}
@@ -47,10 +52,11 @@ export function OrderDetailPage() {
         retry={resource.refresh}
       />
       <DispatchNotice result={lastDispatch} />
+      {salao && params.get('comanda') ? <p className="notice" role="status">Itens acrescentados. Comanda enviada à fila da loja.</p> : null}
       {order ? (
         <section className="box order-detail">
           <p className="padded muted">
-            Pedido #{order.order_number ?? order.id} · {time(order.opened)} · Criado por {order.creator_name}
+            Pedido #{order.order_number ?? order.id} · {orderLabels[order.order_type]} · {time(order.opened)} · Criado por {order.creator_name}
           </p>
           {order.order_type === 'delivery' ? <div className="delivery-detail padded">
             <span className="tag">Delivery</span>
@@ -77,8 +83,8 @@ export function OrderDetailPage() {
               <span className="tag">
                 {order.dispatched_at && order.status === 'closed' ? 'Despachado' :
                   {
-                    open: order.order_type === 'delivery' ? 'Em preparo' : 'Em aberto',
-                    closed: 'Finalizado',
+                    open: order.order_type === 'delivery' ? 'Em preparo' : salao ? order.paid ? 'Parcialmente pago' : 'A pagar' : 'Em aberto',
+                    closed: salao ? 'Pago' : 'Finalizado',
                     cancelled: 'Cancelado',
                     deleted: 'Excluído',
                   }[order.status]
@@ -87,9 +93,9 @@ export function OrderDetailPage() {
             </div>
             <div className="section-head">
               <h2>Itens do pedido</h2>
-              {editable ? (
-                <Link className="text-btn" to={'/pedidos/' + id + '/itens/novo'}>
-                  ＋ Adicionar
+              {canAdd ? (
+                <Link className={salao ? 'btn secondary' : 'text-btn'} to={'/pedidos/' + id + '/itens/novo'}>
+                  ＋ {salao ? 'Adicionar itens' : 'Adicionar'}
                 </Link>
               ) : null}
             </div>
@@ -209,6 +215,7 @@ export function OrderDetailPage() {
           </footer>
         </section>
       ) : null}
+      {salao && order ? <PrintJobs key={order.id} orderId={order.id} /> : null}
       {printOrder ? <OrderPrintDialog order={printOrder} onClose={() => setPrintOrder(null)} /> : null}
       {editing ? (
         <ItemForm

@@ -381,8 +381,8 @@ test('atualização preserva o intervalo dos códigos de email emitidos pela ver
     f.now() + 300000);
 });
 
-test('recuperação por email redefine senha de administrador e funcionário com link de uso único', async (t) => {
-  for (const role of ['admin', 'staff']) {
+test('recuperação por email redefine senha de administrador com link de uso único', async (t) => {
+  for (const role of ['admin']) {
     await t.test(role, async (t) => {
       const messages = [], f = await fixture(t, { sendEmail: async (message) => messages.push(message) });
       const target = role === 'staff'
@@ -486,22 +486,35 @@ test('duas redefinições simultâneas consomem o mesmo link apenas uma vez', as
   assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
 });
 
-test('administrador cadastra email de recuperação de funcionários e preserva idempotência da alteração', async (t) => {
+test('funcionários usam redefinição administrativa e links de email legados são recusados', async (t) => {
   const messages = [], f = await fixture(t, { sendEmail: async (message) => messages.push(message) });
   const enrolled = f.enroll(), admin = f.user(enrolled.token);
-  const staff = await f.s.mutate(admin, 'cadastro-email-reset-0002', 'staff', { name: 'Maria', login: 'maria', password: temporary, email: 'maria@example.com' });
-  assert.throws(() => f.s.account.updateStaffEmail({ ...admin, role: 'staff' }, staff.id,
-    { email: 'maria@example.com' }, context), status(403));
-  const result = f.s.account.updateStaffEmail(admin, staff.id, { email: 'MARIA@example.com' }, context);
-  assert.equal(result.user.email, 'maria@example.com');
-  assert.equal(f.s.staff(admin)[1].email, 'maria@example.com');
-  await f.s.account.requestPasswordReset({ login: 'maria', email: 'maria@example.com' },
-    { ...context, origin: 'https://loja.example.com' });
-  const token = new URLSearchParams(new URL(messages[0].resetUrl).hash.slice(1)).get('token');
-  f.s.account.updateStaffEmail(admin, staff.id, { email: 'maria@example.com' }, context);
-  assert.ok(f.s.account.validatePasswordReset({ token }));
-  f.s.account.updateStaffEmail(admin, staff.id, { email: 'nova@example.com' }, context);
+  const staff = await f.s.mutate(admin, 'cadastro-email-reset-0002', 'staff', { name: 'Maria', login: 'maria', password: temporary });
+  assert.equal(staff.email, undefined);
+  assert.equal(f.s.db.prepare('SELECT email FROM users WHERE id=?').get(staff.id).email, null);
+  const token = 'a'.repeat(64);
+  f.s.db.prepare("UPDATE users SET email='maria@example.com' WHERE id=?").run(staff.id);
+  const current = f.s.db.prepare('SELECT * FROM users WHERE id=?').get(staff.id);
+  f.s.db.prepare(`INSERT INTO security_challenges(token,user_id,kind,secret,expires,password_version)
+    VALUES(?,?,'password-reset',?,?,?)`).run(digest(token), staff.id,
+    'maria@example.com', f.now() + 300000, current.password_changed);
+  await assert.rejects(() => f.s.account.requestPasswordReset({ login: 'maria', email: 'maria@example.com' }, context),
+    (error) => error.status === 403 && /administrador/.test(error.message));
   assert.throws(() => f.s.account.validatePasswordReset({ token }), /inválido ou expirado/);
+  await assert.rejects(() => f.s.account.resetPassword({ token, newPassword: password, confirmPassword: password }, context), /inválido ou expirado/);
+  assert.equal(f.s.staff(admin).find((user) => user.id === staff.id).email, undefined);
+  f.s.db.prepare("UPDATE users SET email='admin@example.com' WHERE id=1").run();
+  f.s.db.prepare("DELETE FROM security_meta WHERE key='admin_email_only_v1'").run();
+  const restarted = f.start();
+  assert.equal(restarted.db.prepare('SELECT email FROM users WHERE id=?').get(staff.id).email, null);
+  assert.equal(restarted.db.prepare('SELECT token FROM security_challenges WHERE user_id=?').get(staff.id), undefined);
+  assert.equal(restarted.db.prepare('SELECT email FROM users WHERE id=1').get().email, 'admin@example.com');
+  await restarted.account.resetStaff(restarted.account.session(enrolled.token), staff.id, { password }, context,
+    'redefinir-sem-email-001');
+  const login = await restarted.account.login({ login: 'maria', password }, context);
+  assert.equal(login.user.must_change_password, true);
+  assert.equal(login.user.email, undefined);
+  assert.equal(messages.length, 0);
 });
 
 test('API disponibiliza solicitação e validação de recuperação de qualquer conta sem sessão', async (t) => {
@@ -514,7 +527,7 @@ test('API disponibiliza solicitação e validação de recuperação de qualquer
     { token: 'a'.repeat(64), newPassword: '58270416', confirmPassword: '58270416' })).status, 400);
 });
 
-test('cadastro exige email de administradores e funcionários pela API e pelo caminho /action', async (t) => {
+test('cadastro exige email só do administrador e aceita funcionários sem email pela API e /action', async (t) => {
   const f = await httpFixture(t), admin = f.actor();
   const adminData = { name: 'Admin', login: 'admin', password };
   for (const email of [undefined, '', 'email-invalido']) {
@@ -525,20 +538,21 @@ test('cadastro exige email de administradores e funcionários pela API e pelo ca
   const created = await f.json('/setup', 'POST', { ...adminData, email: 'ADMIN@example.com' }, admin);
   assert.equal(created.user.email, 'admin@example.com');
   const staffData = { name: 'Maria', login: 'maria', password: temporary };
-  assert.equal((await f.request('/staff', 'POST', staffData, admin)).status, 400);
-  assert.equal((await f.request('/action', 'POST',
-    { key: 'cadastro-sem-email-0001', action: 'staff', data: staffData }, admin)).status, 400);
-  const staff = await f.json('/staff', 'POST', { ...staffData, email: 'maria@example.com' }, admin);
-  assert.equal(staff.email, 'maria@example.com');
+  const staff = await f.json('/staff', 'POST', staffData, admin);
+  assert.equal(staff.email, undefined);
+  const other = await f.json('/action', 'POST',
+    { key: 'cadastro-sem-email-0001', action: 'staff', data: { ...staffData, login: 'outra', email: 'ignorado' } }, admin);
+  assert.equal(other.email, undefined);
   const store = openStore(path.join(f.data, 'comanda.sqlite'));
   f.trackDb(store.db);
   store.db.prepare('UPDATE users SET active=0,email=NULL WHERE id=?').run(staff.id);
-  const missing = await f.request('/staff', 'POST', { ...staffData, reactivate: true }, admin);
-  assert.equal(missing.status, 400);
-  assert.equal(store.db.prepare('SELECT active FROM users WHERE id=?').get(staff.id).active, 0);
-  const restored = await f.json('/staff', 'POST', { ...staffData, email: 'maria@example.com', reactivate: true }, admin);
-  assert.equal(restored.email, 'maria@example.com');
+  const restored = await f.json('/staff', 'POST', { ...staffData, reactivate: true }, admin);
+  assert.equal(restored.email, undefined);
   assert.equal(restored.reactivated, true);
+  assert.equal((await f.request('/staff/' + staff.id + '/email', 'POST', { email: 'maria@example.com' }, admin)).status, 404);
+  const denied = await f.request('/recovery', 'POST', { login: 'maria', email: 'maria@example.com' });
+  assert.equal(denied.status, 403);
+  assert.match((await denied.json()).error, /administrador/);
 });
 
 test('solicitação de recuperação com somente usuário e email não exige nova senha', async (t) => {

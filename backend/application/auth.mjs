@@ -5,7 +5,7 @@ export const publicUser = (user) => {
   const emailMfa = user.role === 'admin' && !!user.email;
   const mfa = user.role === 'admin' && (emailMfa || !!(user.totp_enabled ?? user.mfa_enabled));
   return { id: user.id, name: user.name, login: user.login, role: user.role,
-    ...(user.email ? { email: user.email } : {}),
+    ...(emailMfa ? { email: user.email } : {}),
     ...(emailMfa ? { mfa_method: 'email' } : {}),
     must_change_password: !!(user.must_change ?? user.must_change_password), mfa_enabled: mfa,
     needs_mfa_setup: user.role === 'admin' && !mfa };
@@ -19,7 +19,7 @@ export function createAuth(repository, security, clock, accounts) {
       check(role === 'staff' && existing.role === 'staff' && existing.active === 0, 'Esse usuário já está cadastrado.', 409);
       check(data.reactivate === true, 'Esse funcionário está inativo. Use Reativar na lista de usuários inativos.', 409);
     }
-    const email = validateEmail(data.email ?? existing?.email);
+    const email = role === 'admin' ? validateEmail(data.email) : null;
     validatePassword(data.password);
     return security.protect(data.password).then((hash) => ({ name, login, role, email, existing: existing?.id, hash }));
   }

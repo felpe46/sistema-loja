@@ -26,7 +26,6 @@ export const securityService = {
   recoveryCodes: () => request<{ recovery_codes: string[] }>('/security/recovery-codes', { method: 'POST', body: '{}' }),
   revokeSession: (id: string) => request<{ current: boolean }>('/security/sessions/' + id + '/revoke', { method: 'POST', body: '{}' }),
   revokeOthers: () => request('/security/sessions/revoke-others', { method: 'POST', body: '{}' }),
-  updateStaffEmail: (id: number, email: string) => request('/staff/' + id + '/email', { method: 'POST', body: JSON.stringify({ email }) }),
   resetStaff: (id: number, password: string) => mutate('POST', '/staff/' + id + '/password', { password }),
 };
 export function temporaryPassword() {

@@ -12,7 +12,7 @@ function setup(path: string, invalid = false, recovery?: () => Promise<Response>
   window.history.replaceState({}, '', path);
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/api/session') return json({ user: initialUser, setup: false, local: true });
-    if (url === '/api/recovery') return recovery ? recovery() : json({ sent: true, email: 'maria@example.com', message: 'Link de recuperação enviado. Confira sua caixa de entrada e o spam.', expires: Date.now() + 300000 });
+    if (url === '/api/recovery') return recovery ? recovery() : json({ sent: true, email: 'admin@example.com', message: 'Link de recuperação enviado. Confira sua caixa de entrada e o spam.', expires: Date.now() + 300000 });
     if (url === '/api/recovery/validate') return invalid ? json({ error: 'Link inválido ou expirado.' }, 400) : json({ expires: Date.now() + 300000 });
     if (url === '/api/recovery/reset') return json({ message: 'Senha redefinida.' });
     throw Error('Consulta inesperada');
@@ -22,20 +22,21 @@ function setup(path: string, invalid = false, recovery?: () => Promise<Response>
   return fetchMock;
 }
 
-it('solicita link para qualquer conta com usuário e email cadastrado', async () => {
+it('solicita link para administrador com usuário e email cadastrado', async () => {
   const user = userEvent.setup(), fetchMock = setup('/login');
   await user.click(await screen.findByRole('button', { name: 'Recuperar conta' }));
   expect(screen.getByRole('heading', { name: 'Recuperar conta' })).toBeVisible();
+  expect(screen.getByText(/Funcionários devem pedir ao administrador/)).toBeVisible();
   expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument();
-  await user.type(screen.getByLabelText('Usuário'), 'maria');
-  await user.type(screen.getByLabelText('Email'), 'maria@example.com');
+  await user.type(screen.getByLabelText('Usuário'), 'admin');
+  await user.type(screen.getByLabelText('Email'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Enviar link de recuperação' }));
   const dialog = await screen.findByRole('dialog', { name: 'Link de recuperação enviado' });
-  expect(within(dialog).getByText('maria@example.com')).toBeVisible();
+  expect(within(dialog).getByText('admin@example.com')).toBeVisible();
   await user.click(within(dialog).getByRole('button', { name: 'Entendi' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith('/api/recovery', expect.objectContaining({
-    body: JSON.stringify({ login: 'maria', email: 'maria@example.com' }),
+    body: JSON.stringify({ login: 'admin', email: 'admin@example.com' }),
   }));
 });
 
@@ -79,8 +80,8 @@ it.each([
   const user = userEvent.setup();
   setup('/login', false, () => json({ error: message }, Number(status)));
   await user.click(await screen.findByRole('button', { name: 'Recuperar conta' }));
-  await user.type(screen.getByLabelText('Usuário'), 'maria');
-  await user.type(screen.getByLabelText('Email'), 'maria@example.com');
+  await user.type(screen.getByLabelText('Usuário'), 'admin');
+  await user.type(screen.getByLabelText('Email'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Enviar link de recuperação' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(String(message));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -92,12 +93,12 @@ it('aguarda a confirmação do envio antes de abrir o popup', async () => {
   let confirm!: (response: Response) => void;
   setup('/login', false, () => new Promise<Response>((resolve) => { confirm = resolve; }));
   await user.click(await screen.findByRole('button', { name: 'Recuperar conta' }));
-  await user.type(screen.getByLabelText('Usuário'), 'maria');
-  await user.type(screen.getByLabelText('Email'), 'maria@example.com');
+  await user.type(screen.getByLabelText('Usuário'), 'admin');
+  await user.type(screen.getByLabelText('Email'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Enviar link de recuperação' }));
   expect(screen.getByRole('button', { name: 'Aguarde…' })).toBeDisabled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  confirm(json({ sent: true, email: 'maria@example.com', message: 'Link enviado.', expires: Date.now() + 300000 }));
+  confirm(json({ sent: true, email: 'admin@example.com', message: 'Link enviado.', expires: Date.now() + 300000 }));
   expect(await screen.findByRole('dialog', { name: 'Link de recuperação enviado' })).toBeVisible();
 });
 
@@ -105,8 +106,8 @@ it('exige confirmação explícita de envio e rejeita respostas genéricas de ve
   const user = userEvent.setup();
   setup('/login', false, () => json({ message: 'Se os dados corresponderem, enviaremos um link.' }));
   await user.click(await screen.findByRole('button', { name: 'Recuperar conta' }));
-  await user.type(screen.getByLabelText('Usuário'), 'maria');
-  await user.type(screen.getByLabelText('Email'), 'maria@example.com');
+  await user.type(screen.getByLabelText('Usuário'), 'admin');
+  await user.type(screen.getByLabelText('Email'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Enviar link de recuperação' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível confirmar o envio do email. Tente novamente.');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

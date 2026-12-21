@@ -189,6 +189,7 @@ export function createAccountSecurity({ repository: repo, auth, security, databa
     const login = field(data.login, 'usuário', 40).toLowerCase(), user = repo.login(login);
     check(user, 'Usuário não encontrado. Confira o usuário informado.', 404);
     check(user.active === 1, 'Esta conta está inativa. Entre em contato com o administrador.', 403);
+    check(user.role === 'admin', 'Para recuperar o acesso de funcionário, peça ao administrador para redefinir sua senha em Equipe.', 403);
     check(user.email, 'Esta conta está sem email cadastrado. Entre em contato com o administrador.');
     const email = validateEmail(data.email);
     check(user.email.trim().toLowerCase() === email, 'O email informado não corresponde ao cadastrado para este usuário.');
@@ -216,7 +217,7 @@ export function createAccountSecurity({ repository: repo, auth, security, databa
     const hash = typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) && security.digest(token);
     const challenge = hash && repo.challenge(hash), user = challenge && repo.user(challenge.user_id);
     check(challenge && challenge.kind === 'password-reset' && challenge.expires > clock() &&
-      user?.active === 1 && challenge.secret === user.email && challenge.password_version === user.password_changed,
+      user?.role === 'admin' && user.active === 1 && challenge.secret === user.email && challenge.password_version === user.password_changed,
       'Link inválido ou expirado. Solicite uma nova recuperação de conta.');
     return { hash, user, challenge };
   }
@@ -244,20 +245,6 @@ export function createAccountSecurity({ repository: repo, auth, security, databa
         result.resetLoginToken = raw;
       }
       return result;
-    });
-  }
-  function updateStaffEmail(user, id, data, context) {
-    admin(user); access(user); recent(user);
-    const email = validateEmail(data.email);
-    return database.tx(() => {
-      recent(live(user));
-      const target = repo.user(integer(id));
-      check(target?.role === 'staff' && target.active === 1, 'Funcionário indisponível.', 404);
-      if (target.email === email) return { user: publicUser(target) };
-      repo.setEmail(target.id, email);
-      repo.invalidateChallenges(target.id);
-      audit('recovery_email_updated', user.id, target.id, context);
-      return { user: publicUser(repo.user(target.id)) };
     });
   }
   function verifySecond(user, code) {
@@ -463,7 +450,7 @@ export function createAccountSecurity({ repository: repo, auth, security, databa
     if (s) { repo.deleteSession(s.id); audit('logout', s.user_id, s.user_id, context); }
   }
   return { login, completeLogin, issue, session, live, logout, access, recent, audit, changePassword,
-    requestPasswordReset, validatePasswordReset, resetPassword, updateStaffEmail,
+    requestPasswordReset, validatePasswordReset, resetPassword,
     reauthenticate, requestEmailConfirmation, startEnrollment, confirmEnrollment, regenerateRecovery, recoverAdmin, resetStaff,
     activity: (user) => { const current = live(user); repo.activity(current.sessionId, clock());
       return { expires: current.sessionExpires, idle_expires: clock() + idle(current.role) }; },
