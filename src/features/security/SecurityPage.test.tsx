@@ -17,6 +17,7 @@ function setup(initial: User | null, handler?: (url: string, options?: RequestIn
     if (url === '/api/session') return json({ user: current, setup: false, local: true, csrf_token: 'csrf-de-teste' });
     if (url === '/api/security/account') return json({ user: current, recovery_remaining: 10, idle_minutes: 30, lifetime_hours: 12 });
     if (url === '/api/security/sessions') return json([]);
+    if (url === '/api/orders/board') return json({ revision: 'inicio', orders: [], dispatched: [] });
     if (url === '/api/state') return json({ orders: [], products: [], staff: [], day: '2026-12-18', today: '2026-12-18' });
     throw Error('Consulta inesperada: ' + url);
   });
@@ -30,7 +31,7 @@ it('restringe o primeiro acesso à troca de senha pessoal e envia proteção CSR
   });
   expect(await screen.findByRole('heading', { name: 'Definir senha pessoal' })).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Pedidos' })).not.toBeInTheDocument();
-  expect(state.fetchMock.mock.calls.some(([url]) => url === '/api/state')).toBe(false);
+  expect(state.fetchMock.mock.calls.some(([url]) => url === '/api/state' || url === '/api/orders/board')).toBe(false);
   await user.type(screen.getByLabelText('Senha atual'), 'acesso-temporario');
   await user.type(screen.getByLabelText('Nova senha pessoal'), '58270416');
   await user.type(screen.getByLabelText('Confirmar nova senha'), '58270416');
@@ -51,7 +52,7 @@ it('solicita segundo fator antes de liberar o login', async () => {
   await user.type(screen.getByLabelText('Senha'), 'uma-frase-pessoal-segura');
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
   expect(await screen.findByRole('heading', { name: 'Confirme seu acesso' })).toBeVisible();
-  expect(state.fetchMock.mock.calls.some(([url]) => url === '/api/state')).toBe(false);
+  expect(state.fetchMock.mock.calls.some(([url]) => url === '/api/state' || url === '/api/orders/board')).toBe(false);
   await user.type(screen.getByLabelText('Código do autenticador ou de recuperação'), '123456');
   await user.click(screen.getByRole('button', { name: 'Confirmar acesso' }));
   expect(await screen.findByRole('heading', { name: 'Pedidos do delivery' })).toBeVisible();

@@ -1,8 +1,8 @@
 import type { DispatchResult } from '../../domain/models';
 import { DispatchNotice, DispatchOrderButton } from './DispatchOrderButton';
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { shopService } from '../../services/shop';
+import { createOrderBoardLoader } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
 import { Empty, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, normalize, time } from '../../domain/format';
@@ -10,10 +10,8 @@ const orderTabs = [{ type: 'delivery', label: 'Delivery' }, { type: 'local', lab
 export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const selectedType = params.get('tipo') === 'local' ? 'local' : 'delivery';
-  const loadCompleted = useCallback((signal: AbortSignal) =>
-    selectedType === 'delivery' ? shopService.dispatchedOrders(signal) : Promise.resolve([]), [selectedType]);
-  const resource = useResource(shopService.state, 5000),
-    completed = useResource(loadCompleted, 15000),
+  const [loadBoard] = useState(createOrderBoardLoader);
+  const resource = useResource(loadBoard, 5000),
     [query, setQuery] = useState(''),
     [lastDispatch, setLastDispatch] = useState<DispatchResult | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -23,8 +21,7 @@ export function OrdersPage() {
   const orders = allOrders.filter((order) =>
     (order.order_type === 'delivery' ? 'delivery' : 'local') === selectedType &&
     normalize(order.customer).includes(search));
-  const dispatchedOrders = completed.data?.filter((order) => order.order_type === 'delivery' &&
-    !!order.dispatched_at && normalize(order.customer).includes(search)) ?? [];
+  const dispatchedOrders = resource.data?.dispatched.filter((order) => normalize(order.customer).includes(search)) ?? [];
   function selectType(type: 'local' | 'delivery') {
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -94,7 +91,7 @@ export function OrdersPage() {
                     </Link>
                     <DispatchOrderButton order={order} onDispatched={async (result) => {
                       setLastDispatch(result);
-                      await Promise.all([resource.refresh(true), completed.refresh(true)]);
+                      await resource.refresh(true);
                     }} />
                   </article>
                 ) : (
@@ -124,12 +121,11 @@ export function OrdersPage() {
         ) : null}
         {selectedType === 'delivery' ? <section className="delivery-dispatched" aria-labelledby="delivery-dispatched-title">
           <div className="delivery-section-title"><h2 id="delivery-dispatched-title">Pedidos despachados</h2></div>
-          <ResourceStatus loading={completed.loading && !completed.data} error={completed.error} retry={completed.refresh} />
-          {completed.data ? dispatchedOrders.length ? <div className="order-grid">
+          {resource.data ? dispatchedOrders.length ? <div className="order-grid">
             {dispatchedOrders.map((order) => <Link className="order-card dispatched-card" key={order.id} to={'/pedidos/' + order.id}>
               <div className="card-top"><span className="number">#{order.order_number ?? order.id}</span><span className="tag">Despachado</span></div>
               <h3>{order.customer}</h3>
-              <p>Despachado em {time(order.dispatched_at ?? order.finished ?? order.opened)}</p>
+              <p>Despachado em {time(order.dispatched_at)}</p>
               <p>{[order.delivery_address, order.delivery_number, order.delivery_neighborhood].filter(Boolean).join(', ')}</p>
               <div className="money-line"><span>Total do pedido</span><strong>{money(order.total)}</strong></div>
             </Link>)}

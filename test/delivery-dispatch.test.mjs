@@ -18,6 +18,32 @@ async function deliveryFixture(t) {
   return { ...f, admin, staff, order, product, orderData: data };
 }
 
+test('painel exige sessão, reduz respostas repetidas e atualiza as duas listas entre atendentes', async (t) => {
+  const f = await deliveryFixture(t);
+  const route = '/orders/board';
+  assert.equal((await f.request(route)).status, 401);
+  const first = await f.request(route, 'GET', undefined, f.staff);
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  const board = await first.json();
+  assert.deepEqual(Object.keys(board).sort(), ['day', 'dispatched', 'orders', 'revision']);
+  assert.deepEqual(board.orders.map((o) => o.id), [f.order.id]);
+  assert.equal(board.orders[0].total, 1400);
+  assert.deepEqual(board.dispatched, []);
+  const next = route + '?since=' + board.revision;
+  assert.deepEqual(await f.json(next, 'GET', undefined, f.staff), { unchanged: true });
+  await f.json('/orders/' + f.order.id + '/dispatch', 'POST', { version: 0 }, f.admin);
+  const updated = await f.json(next, 'GET', undefined, f.staff);
+  assert.notEqual(updated.revision, board.revision);
+  assert.deepEqual(updated.orders, []);
+  assert.deepEqual(updated.dispatched.map((o) => o.id), [f.order.id]);
+  assert.equal(updated.dispatched[0].delivery_phone, undefined);
+  assert.equal(updated.dispatched[0].dispatch_message, undefined);
+  const pickup = await f.json('/orders', 'POST', { customer: 'Balcão', items: f.orderData.items }, f.admin);
+  const after = await f.json(route + '?since=' + updated.revision, 'GET', undefined, f.staff);
+  assert.deepEqual(after.orders.map((o) => o.id), [pickup.id]);
+  assert.equal(after.orders[0].balance, 1000);
+});
+
 test('delivery é despachado sem saldo pendente e produz mensagem personalizada para o telefone correto', async (t) => {
   const f = await deliveryFixture(t);
   const template = 'Olá, {cliente}! Pedido #{pedido} despachado para {endereco}. Total {valor}.';

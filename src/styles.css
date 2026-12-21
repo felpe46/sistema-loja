@@ -185,7 +185,7 @@ form label + label {
   isolation: isolate;
   overflow: hidden;
   border-radius: 19px;
-  background: #283d30 url('/balcao.webp') center 56% / cover no-repeat;
+  background: #283d30 url('./balcao.webp') center 56% / cover no-repeat;
   color: white;
   display: flex;
   flex-direction: column;

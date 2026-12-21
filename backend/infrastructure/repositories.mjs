@@ -74,18 +74,31 @@ export function createRepositories({ get, all, run }) {
       ),
     history: (query, page, size) => {
       const number = query.replace(/^#/, '');
-      const filter = "status='closed' AND (instr(search_normalize(customer),?)>0 OR (?<>'' AND instr(CAST(coalesce(order_number,id) AS TEXT),?)>0))";
-      const normalized = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
-      const total = get('SELECT count(*) AS total FROM orders WHERE ' + filter, normalized, number, number).total;
-      const rows = all("SELECT *,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance FROM summaries WHERE id IN (SELECT id FROM orders WHERE " + filter +
-        ' ORDER BY finished DESC,id DESC LIMIT ? OFFSET ?) ORDER BY finished DESC,id DESC',
-      normalized, number, number, size, (page - 1) * size);
+      const filter = query
+        ? "status='closed' AND (instr(search_normalize(customer),search_normalize(?))>0 OR (?<>'' AND instr(CAST(coalesce(order_number,id) AS TEXT),?)>0))"
+        : "status='closed'";
+      const values = query ? [query, number, number] : [];
+      const total = get('SELECT count(*) AS total FROM orders WHERE ' + filter, ...values).total;
+      const rows = all(`SELECT id,order_number,customer,creator_name,dispatched_at,finish_day,total
+        FROM summaries WHERE id IN (SELECT id FROM orders WHERE ${filter}
+          ORDER BY finished DESC,id DESC LIMIT ? OFFSET ?) ORDER BY finished DESC,id DESC`,
+        ...values, size, (page - 1) * size);
       return { items: rows, total, page, pageSize: size };
     },
     reportSize: (from, to, limit) => ({
       orders: get("SELECT count(*) AS n FROM (SELECT id FROM orders WHERE status='closed' AND finish_day BETWEEN ? AND ? LIMIT ?)", from, to, limit + 1).n,
       payments: get('SELECT count(*) AS n FROM (SELECT id FROM payments WHERE day BETWEEN ? AND ? LIMIT ?)', from, to, limit + 1).n,
       salePayments: get("SELECT count(*) AS n FROM (SELECT p.id FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.status='closed' AND o.finish_day BETWEEN ? AND ? LIMIT ?)", from, to, limit + 1).n,
+    }),
+    board: (day) => ({
+      orders: all(`SELECT id,order_number,customer,order_type,opened,creator_name,version,
+          delivery_phone,delivery_address,delivery_number,delivery_complement,delivery_neighborhood,
+          total,paid,CASE WHEN order_type='delivery' THEN 0 ELSE total-paid END AS balance
+        FROM summaries WHERE status='open' ORDER BY opened DESC,id DESC`),
+      dispatched: all(`SELECT id,order_number,customer,dispatched_at,delivery_address,
+          delivery_number,delivery_neighborhood,total
+        FROM summaries WHERE status='closed' AND order_type='delivery'
+          AND dispatched_at IS NOT NULL AND finish_day=? ORDER BY dispatched_at DESC,id DESC`, day),
     }),
     dispatched: (day) => all(
       "SELECT *,0 AS balance FROM summaries WHERE status='closed' AND order_type='delivery' AND dispatched_at IS NOT NULL AND finish_day=? ORDER BY dispatched_at DESC,id DESC",

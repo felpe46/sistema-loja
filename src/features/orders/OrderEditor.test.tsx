@@ -12,6 +12,7 @@ it('cria delivery e imprime logo após salvar sem abrir os detalhes nem duplicar
   let printAttempts = 0;
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url === '/api/orders/board') return Response.json({ revision: 'inicio', orders: [], dispatched: [] });
     if (url === '/api/state') return Response.json({ products: [
       { id: 1, name: 'Suco', category: 'Bebidas', price: 1000 },
       { id: 2, name: 'Sanduíche', category: 'Lanches', price: 2000 },
@@ -117,12 +118,14 @@ it('identifica delivery pelo telefone e reserva aviso de nome repetido à retira
   clearMutationKeys();
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    const orders = [
+      { id: 6, customer: 'Ana', order_type: 'local', balance: 2300 },
+      { id: 7, customer: 'Ana', order_type: 'delivery', balance: 1500 },
+    ];
+    if (url === '/api/orders/board') return Response.json({ revision: 'inicio', orders, dispatched: [] });
     if (url === '/api/state') return Response.json({
       products: [{ id: 1, name: 'Suco', category: 'Bebidas', price: 1000 }],
-      orders: [
-        { id: 6, customer: 'Ana', order_type: 'local', balance: 2300 },
-        { id: 7, customer: 'Ana', order_type: 'delivery', balance: 1500 },
-      ],
+      orders,
     });
     if (url === '/api/delivery-locations') return Response.json({
       neighborhoods: [{ id: 1, name: 'Centro', delivery_fee: 500 }], streets: [],

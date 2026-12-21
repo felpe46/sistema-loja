@@ -10,7 +10,7 @@ export function DispatchNotice({ result }: { result: DispatchResult | null }) {
 }
 
 export function DispatchOrderButton({ order, onDispatched }: {
-  order: OrderSummary;
+  order: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'version'>;
   onDispatched: (result: DispatchResult) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -24,7 +24,7 @@ export function DispatchOrderButton({ order, onDispatched }: {
 }
 
 function DispatchDialog({ order, onClose, onDispatched }: {
-  order: OrderSummary;
+  order: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'version'>;
   onClose: () => void;
   onDispatched: (result: DispatchResult) => Promise<void>;
 }) {

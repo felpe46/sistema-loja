@@ -17,8 +17,10 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
     const request = ++sequence.current;
     try {
       const data = await loader(controller.signal);
-      if (!controller.signal.aborted && request === sequence.current)
-        setResult({ loader, data, error: '', loading: false });
+      if (!controller.signal.aborted && request === sequence.current) {
+        setResult((previous) => previous.loader === loader && previous.data === data && !previous.error && !previous.loading
+          ? previous : { loader, data, error: '', loading: false });
+      }
       return data;
     } catch (problem) {
       if (!controller.signal.aborted && request === sequence.current)
@@ -28,6 +30,8 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
           loading: false,
           error: problem instanceof Error ? problem.message : 'Falha ao carregar.',
         }));
+    } finally {
+      if (active.current === controller) active.current = null;
     }
   }, [loader]);
   const refresh = useCallback(
@@ -39,14 +43,19 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
   );
   useEffect(() => {
     void load();
-    const timer = pollMs
-      ? window.setInterval(() => {
-          if (!document.hidden) void load();
-        }, pollMs)
-      : undefined;
+    // Uma resposta lenta precisa poder terminar antes da próxima consulta automática.
+    const poll = () => {
+      if (!document.hidden && !active.current) void load();
+    };
+    const resume = () => {
+      if (!document.hidden) void load();
+    };
+    const timer = pollMs ? window.setInterval(poll, pollMs) : undefined;
+    if (pollMs) document.addEventListener('visibilitychange', resume);
     return () => {
       active.current?.abort();
       if (timer) clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
     };
   }, [load, pollMs]);
   const current = result.loader === loader;

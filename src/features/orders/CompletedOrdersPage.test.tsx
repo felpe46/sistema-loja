@@ -80,4 +80,6 @@ it('navega entre páginas e busca no histórico completo', async () => {
   expect(await screen.findByRole('heading', { name: 'Página seguinte' })).toBeVisible();
   await user.type(screen.getByRole('textbox', { name: 'Buscar pedido finalizado por nome ou número' }), 'antigo');
   expect(await screen.findByRole('heading', { name: 'Pedido antigo' })).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenLastCalledWith('/api/orders/history?q=antigo&page=1&pageSize=50', expect.anything());
 });

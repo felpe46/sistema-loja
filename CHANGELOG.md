@@ -4,7 +4,11 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
-- Busca de pedidos finalizados no servidor, com páginas e limites de consulta; relatórios grandes solicitam um período menor.
+## 1.1.0 — 2026-12-21
+
+- Histórico com 50 pedidos por página e busca por nome ou número em todas as páginas. Relatórios muito grandes solicitam um intervalo menor.
+- Cache de arquivos estáticos versionados e da imagem do login.
+- Painel de pedidos com uma consulta a cada cinco segundos, resposta reduzida quando nada muda e atualização ao despachar ou voltar à aba.
 
 ## 1.0.0 — 2026-12-20
 

@@ -67,6 +67,7 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 
 | Método e caminho | Corpo | Resposta | Acesso |
 | --- | --- | --- | --- |
+| GET /orders/board?since=… | — | {day,revision,orders,dispatched} ou {unchanged:true} se a revisão opcional continua atual | Autenticado |
 | GET /orders | — | Pedidos abertos | Autenticado |
 | GET /orders?status=closed | — | Até 50 pedidos quitados ou despachados mais recentes (compatibilidade) | Autenticado |
 | GET /orders/history?q=&page=1&pageSize=50 | — | `{items,total,page,pageSize}`; busca no histórico completo por nome ou número; tamanho máximo 100 | Autenticado |

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defaultDispatchMessage, dispatchTemplate } from '../domain/delivery.mjs';
 import { admin, check, field, integer } from '../domain/validation.mjs';
 import { createAuth, publicUser } from './auth.mjs';
@@ -34,6 +35,15 @@ export function createStore({ database, repositories, securityRepository, securi
       staff: user.role === 'admin' ? repositories.users.list() : [],
     };
   };
+  // O painel é comum aos atendentes desta loja. A virada do movimento também troca a revisão.
+  let board;
+  function orderBoard(since) {
+    const day = tick();
+    if (!board || board.day !== day) {
+      board = { day, revision: randomUUID(), ...repositories.orders.board(day) };
+    }
+    return since === board.revision ? { unchanged: true } : board;
+  }
   function mutate(user, key, action, data, context = {}) {
     check(
       typeof key === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(key),
@@ -139,6 +149,7 @@ export function createStore({ database, repositories, securityRepository, securi
       if (['refund', 'deleteOrder', 'closeDay'].includes(action)) account.audit('sensitive_' + action, user.id, null, context);
       if (user.sessionId) account.activity(user);
       repositories.requests.save(user.id, key, sign, result);
+      board = undefined;
       return result;
     });
     return prepared ? prepared.then(commit) : commit();
@@ -149,6 +160,7 @@ export function createStore({ database, repositories, securityRepository, securi
     tick,
     setup,
     state,
+    orderBoard,
     mutate,
     initialized: auth.initialized,
     login: auth.login,

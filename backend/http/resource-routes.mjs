@@ -21,6 +21,10 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
       check(page >= 1 && page <= 10000 && size >= 1 && size <= 100, 'Página ou tamanho inválido.');
       json(200, store.history(q.trim(), page, size)); return true;
     }
+    if (resource === 'orders' && idValue === 'board' && parts.length === 2) {
+      json(200, store.orderBoard(url.searchParams.get('since')));
+      return true;
+    }
     if (resource === 'delivery-settings' && parts.length === 1) {
       json(200, store.deliverySettings(user)); return true;
     }

@@ -115,6 +115,12 @@ const handleRequest = async (req, res) => {
         staticFile(url.pathname === '/' ? '/index.html' : url.pathname) ||
         (!path.extname(url.pathname) ? staticFile('/index.html') : null);
       check(a, 'Interface indisponível. Execute npm run build.', 404);
+      // Só os arquivos com hash do build podem ser reutilizados indefinidamente.
+      if (/^\/assets\/[\w-]+-[\w-]{8,}\.(?:js|css|webp|svg|png|woff2)$/.test(url.pathname)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (a.type === 'image/svg+xml') {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+      }
       res.writeHead(200, { 'Content-Type': a.type });
       res.end(a.bytes);
       return;

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
@@ -6,9 +6,16 @@ import { BackLink, Empty, PageHeader, ResourceStatus } from '../../shared/ui';
 import { dateLabel, money } from '../../domain/format';
 
 export function CompletedOrdersPage() {
-  const [query, setQuery] = useState(''), [page, setPage] = useState(1);
+  const [input, setInput] = useState('');
+  const [{ query, page }, setFilter] = useState({ query: '', page: 1 });
+  const pending = input.trim() !== query;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => setFilter({ query: input.trim(), page: 1 }), 300);
+    return () => window.clearTimeout(timer);
+  }, [input, pending]);
   const load = useCallback((signal: AbortSignal) => shopService.orderHistory(query, page, signal), [query, page]);
-  const resource = useResource(load, 5000), orders = resource.data?.items ?? [];
+  const resource = useResource(load, page === 1 && !query ? 5000 : 0), orders = resource.data?.items ?? [];
   return (
     <>
       <PageHeader title="Pedidos Finalizados" eyebrow="Atendimento">
@@ -20,16 +27,16 @@ export function CompletedOrdersPage() {
             <input
               aria-label="Buscar pedido finalizado por nome ou número"
               placeholder="Buscar cliente ou número do pedido"
-              value={query}
+              value={input}
               maxLength={80}
-              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+              onChange={(event) => setInput(event.target.value)}
             />
           </label>
           <span className="count" role="status">{resource.data?.total ?? 0} pedidos finalizados</span>
         </div>
-        <ResourceStatus loading={resource.loading && !resource.data}
+        <ResourceStatus loading={pending || (resource.loading && !resource.data)}
           error={resource.error} retry={resource.refresh} />
-        {resource.data ? orders.length ? (
+        {!pending && resource.data ? orders.length ? (
           <div className="order-grid">
             {orders.map((order) => (
               <Link className="order-card" key={order.id} to={'/pedidos/' + order.id}>
@@ -52,11 +59,11 @@ export function CompletedOrdersPage() {
             {query ? 'Tente outro nome ou número.' : 'Os pedidos aparecem aqui após a finalização ou o despacho.'}
           </Empty>
         ) : null}
-        {resource.data && (page > 1 || page * resource.data.pageSize < resource.data.total) ?
+        {!pending && resource.data && (page > 1 || page * resource.data.pageSize < resource.data.total) ?
           <nav className="actions padded" aria-label="Páginas de pedidos finalizados">
-            <button type="button" className="btn secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
+            <button type="button" className="btn secondary" disabled={page <= 1} onClick={() => setFilter({ query, page: page - 1 })}>Anterior</button>
             <span>Página {page} de {Math.ceil(resource.data.total / resource.data.pageSize)}</span>
-            <button type="button" className="btn secondary" disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setPage(page + 1)}>Próxima</button>
+            <button type="button" className="btn secondary" disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setFilter({ query, page: page + 1 })}>Próxima</button>
           </nav> : null}
       </section>
     </>

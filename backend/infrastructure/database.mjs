@@ -23,6 +23,7 @@ export function openDatabase(file) {
     CREATE TABLE IF NOT EXISTS requests(user_id INTEGER NOT NULL REFERENCES users,key TEXT NOT NULL,signature TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(user_id,key));
     CREATE INDEX IF NOT EXISTS order_status ON orders(status,opened);
     CREATE INDEX IF NOT EXISTS order_finish ON orders(finish_day);
+    CREATE INDEX IF NOT EXISTS order_history ON orders(status,finished DESC,id DESC);
     CREATE INDEX IF NOT EXISTS payments_order ON payments(order_id);
     CREATE INDEX IF NOT EXISTS payments_day ON payments(day);
     CREATE VIEW IF NOT EXISTS summaries AS SELECT o.*,u.name AS creator_name,

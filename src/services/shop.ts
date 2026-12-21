@@ -41,6 +41,35 @@ export const authService = {
   activity: () => request('/security/activity', { method: 'POST', body: '{}' }),
   logout: () => request('/logout', { method: 'POST', body: '{}' }),
 };
+interface OrderBoard {
+  revision: string;
+  day: string;
+  orders: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'order_type' | 'opened' | 'creator_name' |
+    'version' | 'delivery_phone' | 'delivery_address' | 'delivery_number' | 'delivery_complement' |
+    'delivery_neighborhood' | 'total' | 'paid' | 'balance'>[];
+  dispatched: (Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'delivery_address' |
+    'delivery_number' | 'delivery_neighborhood' | 'total'> & { dispatched_at: number })[];
+}
+
+// A revisão pertence a esta tela e é descartada ao sair dela.
+export function createOrderBoardLoader() {
+  let board: OrderBoard | undefined;
+  return async (signal: AbortSignal) => {
+    const query = board ? '?since=' + encodeURIComponent(board.revision) : '';
+    // Uma conexão travada não deve impedir os próximos ciclos de atualização.
+    const requestSignal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal;
+    const result = await request<OrderBoard | { unchanged: true }>('/orders/board' + query, { signal: requestSignal });
+    if (signal.aborted) throw new DOMException('Consulta cancelada', 'AbortError');
+    if ('unchanged' in result) {
+      if (!board) throw new Error('Recarregue os pedidos.');
+      return board;
+    }
+    board = result;
+    return board;
+  };
+}
+
 export const shopService = {
   deliverySettings: (signal?: AbortSignal) => request<{ dispatch_message: string }>('/delivery-settings', { signal }),
   saveDispatchMessage: (dispatch_message: string) => mutate<{ dispatch_message: string }>('PATCH', '/delivery-settings', { dispatch_message }),
@@ -58,11 +87,14 @@ export const shopService = {
   state: (signal?: AbortSignal) => request<ShopState>('/state', { signal }),
   products: (signal?: AbortSignal) => request<Product[]>('/products', { signal }),
   order: (id: number, signal?: AbortSignal) => request<Order>('/orders/' + id, { signal }),
-  completedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=closed', { signal }),
   orderHistory: (query: string, page: number, signal?: AbortSignal) =>
-    request<{ items: OrderSummary[]; total: number; page: number; pageSize: number }>(
+    request<{
+      items: Pick<OrderSummary, 'id' | 'order_number' | 'customer' | 'creator_name' | 'dispatched_at' | 'finish_day' | 'total'>[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>(
       '/orders/history?' + new URLSearchParams({ q: query, page: String(page), pageSize: '50' }), { signal }),
-  dispatchedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=dispatched', { signal }),
   createOrder: (data: unknown) => mutate<{ id: number; order_number?: number }>('POST', '/orders', data),
   updateOrder: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id, data),
   updateDeliveryChange: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id + '/change', data),

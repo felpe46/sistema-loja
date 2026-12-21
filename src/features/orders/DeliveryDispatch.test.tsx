@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
@@ -17,12 +17,11 @@ function setup(fail = false, route = '/pedidos') {
   clearMutationKeys();
   let dispatched = false;
   const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url === '/api/state') return Response.json({ orders: [...(dispatched ? [] : [delivery]), { ...delivery, id: 8, customer: 'Cliente do salão', order_type: 'local' }] });
-    if (url === '/api/orders?status=dispatched') return Response.json([
-      ...(dispatched ? [{ ...delivery, status: 'closed', version: 1, dispatched_at: 1797698000000 }] : []),
-      dispatchedOrder,
-      { ...dispatchedOrder, id: 5, customer: 'Pedido de salão', order_type: 'local', dispatched_at: null },
-    ]);
+    if (url.startsWith('/api/orders/board')) return Response.json({
+      revision: dispatched ? 'depois' : 'antes',
+      orders: [...(dispatched ? [] : [delivery]), { ...delivery, id: 8, customer: 'Cliente do salão', order_type: 'local' }],
+      dispatched: [...(dispatched ? [{ ...delivery, dispatched_at: 1797698000000 }] : []), dispatchedOrder],
+    });
     if (url === '/api/orders/7/dispatch') {
       if (options?.method === 'POST') {
         if (fail) return Response.json({ error: 'O pedido mudou. Confira os dados novamente.' }, { status: 409 });
@@ -36,6 +35,54 @@ function setup(fail = false, route = '/pedidos') {
   render(<MemoryRouter initialEntries={[route]}><OrdersPage /></MemoryRouter>);
   return fetchMock;
 }
+
+it('consulta uma vez por ciclo, pausa em segundo plano e reflete o despacho de outro atendente', async () => {
+  vi.useFakeTimers();
+  try {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const fetchMock = setup();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(Response.json({ unchanged: true }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByRole('article')).toHaveTextContent('Ana');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(Response.json({ revision: 'nova', orders: [], dispatched: [dispatchedOrder] }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    hidden.mockReturnValue(true);
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/orders/board?since=nova', expect.anything());
+    expect(screen.getByRole('article')).toHaveTextContent('Ana');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('aguarda a consulta lenta e recupera a lista após falha temporária de rede', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetchMock = setup();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    let fail!: (error: Error) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((_, reject) => { fail = reject; }));
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { fail(new Error('offline')); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Sem conexão');
+    expect(screen.getByRole('article')).toHaveTextContent('Ana');
+    fetchMock.mockResolvedValueOnce(Response.json({ unchanged: true }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveTextContent('Ana');
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('separa pedidos feitos dos despachados sem abrir nem oferecer o WhatsApp', async () => {
   const user = userEvent.setup(), open = vi.spyOn(window, 'open').mockReturnValue(null);
@@ -84,7 +131,7 @@ it('separa pedidos feitos dos despachados sem abrir nem oferecer o WhatsApp', as
   expect(fetchMock).toHaveBeenCalledWith('/api/orders/7/dispatch', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ version: 0 }),
   }));
-  expect(fetchMock).toHaveBeenCalledWith('/api/orders?status=dispatched', expect.anything());
+  expect(fetchMock).toHaveBeenCalledWith('/api/orders/board?since=antes', expect.anything());
 });
 
 it('mantém o pedido aberto e informa conflito quando o despacho falha', async () => {
