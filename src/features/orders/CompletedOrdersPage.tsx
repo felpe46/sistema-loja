@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { shopService } from '../../services/shop';
-import { useResource } from '../../shared/useResource';
+import { useOrderResource } from './useOrderUpdates';
 import { BackLink, Empty, PageHeader, ResourceStatus } from '../../shared/ui';
 import { dateLabel, money } from '../../domain/format';
 
@@ -15,7 +15,7 @@ export function CompletedOrdersPage() {
     return () => window.clearTimeout(timer);
   }, [input, pending]);
   const load = useCallback((signal: AbortSignal) => shopService.orderHistory(query, page, signal), [query, page]);
-  const resource = useResource(load, page === 1 && !query ? 5000 : 0), orders = resource.data?.items ?? [];
+  const resource = useOrderResource(load), orders = resource.data?.items ?? [];
   return (
     <>
       <PageHeader title="Pedidos Finalizados" eyebrow="Atendimento">

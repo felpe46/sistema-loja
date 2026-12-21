@@ -3,7 +3,7 @@ import { DispatchNotice, DispatchOrderButton } from './DispatchOrderButton';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createOrderBoardLoader } from '../../services/shop';
-import { useResource } from '../../shared/useResource';
+import { useOrderResource } from './useOrderUpdates';
 import { Empty, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, normalize, time } from '../../domain/format';
 const orderTabs = [{ type: 'delivery', label: 'Delivery' }, { type: 'local', label: 'Retirada' }] as const;
@@ -11,7 +11,7 @@ export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const selectedType = params.get('tipo') === 'local' ? 'local' : 'delivery';
   const [loadBoard] = useState(createOrderBoardLoader);
-  const resource = useResource(loadBoard, 5000),
+  const resource = useOrderResource(loadBoard),
     [query, setQuery] = useState(''),
     [lastDispatch, setLastDispatch] = useState<DispatchResult | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -91,7 +91,7 @@ export function OrdersPage() {
                     </Link>
                     <DispatchOrderButton order={order} onDispatched={async (result) => {
                       setLastDispatch(result);
-                      await resource.refresh(true);
+                      if (!resource.live) await resource.refresh(true);
                     }} />
                   </article>
                 ) : (

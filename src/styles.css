@@ -252,6 +252,19 @@ form label + label {
   font-weight: 600;
   color: #315543;
 }
+.order-connection::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.order-connection.live {
+  color: #237043;
+}
+.order-connection.fallback {
+  color: #905508;
+}
 .local-pill {
   border: 1px solid #d8e1d4;
   background: #f1f5eb;

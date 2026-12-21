@@ -13,6 +13,7 @@ import { SessionProvider } from '../features/auth/session';
 import { useSession } from '../features/auth/useSession';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { useOrderUpdates } from '../features/orders/useOrderUpdates';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { CompletedOrdersPage } from '../features/orders/CompletedOrdersPage';
 import { OrderEditor } from '../features/orders/OrderEditor';
@@ -31,6 +32,13 @@ function Protected({ admin = false }: { admin?: boolean }) {
   if ((state.session.user.must_change_password || state.session.user.needs_mfa_setup) && location.pathname !== '/seguranca') return <Navigate to="/seguranca" replace />;
   if (admin && state.session.user.role !== 'admin') return <Navigate to="/pedidos" replace />;
   return <Outlet />;
+}
+function OrderConnection() {
+  const { channel } = useOrderUpdates();
+  const label = {
+    live: 'Em tempo real', connecting: 'Conectando…', hidden: 'Em pausa', fallback: 'A cada 5 s',
+  };
+  return <span className={'status order-connection ' + channel} aria-live="polite">{label[channel]}</span>;
 }
 function Layout() {
   const { state, logout } = useSession(),
@@ -125,7 +133,8 @@ function Layout() {
               <strong>{current}</strong>
             </span>
           </div>
-          <span className="status">Servidor local</span>
+          {location.pathname === '/pedidos-finalizados' || location.pathname.split('/')[1] === 'pedidos'
+            ? <OrderConnection /> : <span className="status">Servidor local</span>}
         </header>
         <main className="content">
           <ErrorMessage message={error} />

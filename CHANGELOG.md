@@ -4,6 +4,11 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
+## 1.2.0 — 2026-12-21
+
+- Sincronização dos pedidos por SSE no painel, nos detalhes, no editor e no histórico.
+- Indicador de conexão, retomada automática e consultas de contingência quando a transmissão está indisponível.
+
 ## 1.1.0 — 2026-12-21
 
 - Histórico com 50 pedidos por página e busca por nome ou número em todas as páginas. Relatórios muito grandes solicitam um intervalo menor.

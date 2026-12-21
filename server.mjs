@@ -1,3 +1,5 @@
+import { createOrderEvents } from './backend/http/order-events.mjs';
+import { cutoff, naturalDay } from './backend/domain/business-day.mjs';
 import { securityRoutes } from './backend/http/security-routes.mjs';
 import { publicUser } from './backend/application/auth.mjs';
 import { rememberedLoginSeconds } from './backend/application/account-security.mjs';
@@ -27,6 +29,7 @@ const data = path.resolve(process.env.COMANDA_DATA ||
   (process.platform === 'win32' && existsSync(path.join(windowsData, 'comanda.sqlite')) ? windowsData : path.join(root, 'dados')));
 mkdirSync(data, { recursive: true });
 const store = openStore(path.join(data, 'comanda.sqlite'));
+const orderEvents = createOrderEvents(store);
 const port = Number(process.env.PORT || 3180);
 const tunnelHost = process.env.COMANDA_TUNNEL_HOST ? hostname(process.env.COMANDA_TUNNEL_HOST) : '';
 check(!tunnelHost || (process.env.COMANDA_HOST === '127.0.0.1' && !process.env.COMANDA_TLS_KEY && !process.env.COMANDA_TLS_CERT),
@@ -178,6 +181,10 @@ const handleRequest = async (req, res) => {
       await requestBody(req); store.logout(token, context); clearCookie(); return json(200, {});
     }
     store.account.access(u);
+    if (req.method === 'GET' && url.pathname === '/api/orders/events') {
+      check(req.headers['sec-fetch-site'] !== 'cross-site', 'Origem inválida.', 403);
+      return orderEvents.connect(res, u);
+    }
     if (await resourceRoutes({ req, url, user: u, store, body: requestBody, json, context })) return;
     if (req.method === 'GET' && url.pathname === '/api/state') return json(200, store.state(u));
     if (req.method === 'GET' && url.pathname === '/api/order')
@@ -276,6 +283,17 @@ async function snapshots() {
     backingUp = false;
   }
 }
+// Atualiza o painel na virada mesmo sem vendas ou consultas HTTP.
+let rollover;
+function scheduleRollover() {
+  const now = Date.now();
+  rollover = setTimeout(() => {
+    try { store.tick(); }
+    catch (error) { console.error('Virada do movimento:', error.message); }
+    scheduleRollover();
+  }, cutoff(naturalDay(now)) - now);
+}
+scheduleRollover();
 let refreshingTls = false;
 const maintenance = setInterval(() => {
   if (tlsKey && !refreshingTls) {
@@ -299,6 +317,8 @@ if (listener.fd) check(tlsKey, 'O socket de produção exige certificado HTTPS.'
 server.listen(listener, () => console.log('Comanda disponível na porta ' + server.address().port));
 function stop() {
   clearInterval(maintenance);
+  clearTimeout(rollover);
+  orderEvents.close();
   certificateServer?.close();
   server.close(() => {
     process.exit(0);

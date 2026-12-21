@@ -67,6 +67,7 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 
 | Método e caminho | Corpo | Resposta | Acesso |
 | --- | --- | --- | --- |
+| GET /orders/events | — | Fluxo SSE. Cada mensagem contém apenas a revisão atual, enviada na conexão, após alterações confirmadas e a cada 15 segundos. | Autenticado |
 | GET /orders/board?since=… | — | {day,revision,orders,dispatched} ou {unchanged:true} se a revisão opcional continua atual | Autenticado |
 | GET /orders | — | Pedidos abertos | Autenticado |
 | GET /orders?status=closed | — | Até 50 pedidos quitados ou despachados mais recentes (compatibilidade) | Autenticado |

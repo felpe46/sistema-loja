@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { DraftItem, Product } from '../../domain/models';
 import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
+import { useOrderResource } from './useOrderUpdates';
 import { BackLink, Empty, ErrorMessage, Field, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, normalize, parsePrice } from '../../domain/format';
 import { ProductBrowser } from '../products/ProductBrowser';
@@ -12,7 +13,7 @@ export function OrderEditor() {
   const [params] = useSearchParams();
   const { id } = useParams(),
     navigate = useNavigate(),
-    resource = useResource(shopService.state, 5000);
+    resource = useOrderResource(shopService.state);
   const locations = useResource(shopService.deliveryLocations);
   const [step, setStep] = useState<'items' | 'customer'>('items'),
     [type, setType] = useState<'local' | 'delivery'>(params.get('tipo') === 'local' ? 'local' : 'delivery'),

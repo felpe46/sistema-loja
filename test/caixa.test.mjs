@@ -527,6 +527,8 @@ test('às 1h a lista de despachos e a numeração viram sem apagar o histórico'
   f.set('2026-04-01T00:59:59-03:00');
   assert.equal(f.s.state(f.employee).day, '2026-03-31');
   assert.equal(f.s.dispatched().length, 1);
+  const revisions = [];
+  const unsubscribe = f.s.subscribe((revision) => revisions.push(revision));
   const yesterday = f.s.orderBoard();
   assert.equal(yesterday.dispatched[0].id, first.id);
   f.set('2026-04-01T01:00:00-03:00');
@@ -534,6 +536,8 @@ test('às 1h a lista de despachos e a numeração viram sem apagar o histórico'
   assert.deepEqual(f.s.dispatched(), []);
   const today = f.s.orderBoard(yesterday.revision);
   assert.notEqual(today.revision, yesterday.revision);
+  assert.deepEqual(revisions, [today.revision]);
+  unsubscribe();
   assert.deepEqual(today.dispatched, []);
   assert.equal(f.s.detail(first.id, f.employee).order_number, first.order_number);
   assert.equal(f.s.completed().some((order) => order.id === first.id), true);

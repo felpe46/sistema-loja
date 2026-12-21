@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError } from '../services/http';
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 interface Result<T> {
   loader: Loader<T>;
   data: T | null;
   error: string;
   loading: boolean;
+  retryable?: boolean;
 }
-export function useResource<T>(loader: Loader<T>, pollMs = 0) {
+export function useResource<T>(loader: Loader<T>, pollMs = 0, revision: string | null = '') {
   const [result, setResult] = useState<Result<T>>({ loader, data: null, error: '', loading: true });
   const sequence = useRef(0),
     active = useRef<AbortController | null>(null);
@@ -26,7 +28,9 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
       if (!controller.signal.aborted && request === sequence.current)
         setResult((previous) => ({
           loader,
-          data: previous.loader === loader ? previous.data : null,
+          data: previous.loader === loader && !(problem instanceof ApiError && [401, 403, 404].includes(problem.status))
+            ? previous.data : null,
+          retryable: !(problem instanceof ApiError) || problem.status === 0 || problem.status >= 500,
           loading: false,
           error: problem instanceof Error ? problem.message : 'Falha ao carregar.',
         }));
@@ -42,6 +46,7 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
     [load],
   );
   useEffect(() => {
+    if (revision === null) return;
     void load();
     // Uma resposta lenta precisa poder terminar antes da próxima consulta automática.
     const poll = () => {
@@ -57,7 +62,13 @@ export function useResource<T>(loader: Loader<T>, pollMs = 0) {
       if (timer) clearInterval(timer);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [load, pollMs]);
+  }, [load, pollMs, revision]);
+  // Transmissão ativa e leitura HTTP têm falhas independentes. Tente de novo após uma falha transitória.
+  useEffect(() => {
+    if (!revision || pollMs || !result.retryable || result.loader !== loader || active.current) return;
+    const retry = window.setTimeout(() => void load(), 5000);
+    return () => window.clearTimeout(retry);
+  }, [load, loader, pollMs, result, revision]);
   const current = result.loader === loader;
   return {
     data: current ? result.data : null,

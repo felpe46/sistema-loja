@@ -36,7 +36,73 @@ function setup(fail = false, route = '/pedidos') {
   return fetchMock;
 }
 
-it('consulta uma vez por ciclo, pausa em segundo plano e reflete o despacho de outro atendente', async () => {
+class TestStream extends EventTarget {
+  static instances: TestStream[] = [];
+  onmessage?: (event: MessageEvent) => void;
+  onerror?: () => void;
+  close = vi.fn();
+  constructor(readonly url: string) {
+    super();
+    TestStream.instances.push(this);
+  }
+  send(data: string) {
+    this.onmessage?.(new MessageEvent('message', { data }));
+  }
+}
+
+it('SSE só consulta quando a revisão muda e volta a sincronizar após queda e reconexão', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('EventSource', TestStream);
+  TestStream.instances = [];
+  try {
+    const fetchMock = setup();
+    const [stream] = TestStream.instances;
+    expect(stream.url).toBe('/api/orders/events');
+    await act(async () => stream.send('antes'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (let cycle = 0; cycle < 4; cycle++) {
+      await act(() => vi.advanceTimersByTimeAsync(15000));
+      await act(async () => stream.send('antes'));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => stream.send('mudou'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => stream.onerror?.());
+    expect(stream.close).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const resumed = TestStream.instances[1];
+    await act(async () => resumed.send('mudou'));
+    const calls = fetchMock.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    await act(() => vi.advanceTimersByTimeAsync(20000));
+    expect(resumed.close).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(calls + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('SSE retenta leitura com falha mesmo sem receber outra mudança de pedido', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('EventSource', TestStream);
+  TestStream.instances = [];
+  try {
+    const fetchMock = setup();
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => TestStream.instances[0].send('inicio'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Sem conexão');
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByRole('article')).toHaveTextContent('Ana');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('sem SSE consulta uma vez por ciclo, pausa em segundo plano e reflete o despacho de outro atendente', async () => {
   vi.useFakeTimers();
   try {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);

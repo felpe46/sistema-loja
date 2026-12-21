@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Order, OrderLine, Payment } from '../../domain/models';
 import { useSession } from '../auth/useSession';
 import { shopService } from '../../services/shop';
-import { useResource } from '../../shared/useResource';
+import { useOrderResource } from './useOrderUpdates';
 import { BackLink, ErrorMessage, Field, Modal, PageHeader, ResourceStatus } from '../../shared/ui';
 import { money, parsePrice, priceInput, time } from '../../domain/format';
 import { DispatchNotice, DispatchOrderButton } from './DispatchOrderButton';
@@ -22,7 +22,7 @@ export function OrderDetailPage() {
     navigate = useNavigate(),
     { state } = useSession();
   const loader = useCallback((signal: AbortSignal) => shopService.order(Number(id), signal), [id]);
-  const resource = useResource(loader, 5000),
+  const resource = useOrderResource(loader),
     [printOrder, setPrintOrder] = useState<Order | null>(null),
     [operation, setOperation] = useState<Operation | null>(null),
     [lastDispatch, setLastDispatch] = useState<DispatchResult | null>(null),
@@ -32,7 +32,7 @@ export function OrderDetailPage() {
   async function updated(status?: Order['status']) {
     setOperation(null);
     if (status === 'deleted' || status === 'cancelled') navigate(order?.order_type === 'delivery' ? '/pedidos' : '/pedidos?tipo=local');
-    else await resource.refresh(true);
+    else if (!resource.live) await resource.refresh(true);
   }
   const editable = order?.status === 'open' || (admin && order?.status === 'closed' && !order.dispatched_at);
   return (
@@ -198,7 +198,8 @@ export function OrderDetailPage() {
               </button>
             ) : null}
             {order.order_type === 'delivery' && order.status === 'open' ? <DispatchOrderButton order={order} onDispatched={async (result) => {
-              setLastDispatch(result); await resource.refresh(true);
+              setLastDispatch(result);
+              if (!resource.live) await resource.refresh(true);
             }} /> : null}
             {order.status === 'open' && order.order_type !== 'delivery' ? (
               <button className="btn primary" onClick={() => setOperation({ type: 'pay', order })}>

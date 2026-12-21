@@ -13,7 +13,20 @@ export function createStore({ database, repositories, securityRepository, securi
   const products = createProducts(repositories.products);
   const orders = createOrders(repositories.orders, repositories.products, repositories.delivery, repositories.settings);
   const days = createBusinessDay(repositories.days, repositories.orders, clock);
-  const tick = () => database.tx(() => days.active(clock()));
+  let currentDay, board;
+  let revision = randomUUID();
+  const listeners = new Set();
+  function changed(day) {
+    currentDay = day;
+    board = undefined;
+    revision = randomUUID();
+    for (const notify of listeners) notify(revision);
+  }
+  function tick() {
+    const day = database.tx(() => days.active(clock()));
+    if (currentDay !== day) changed(day);
+    return day;
+  }
   const setup = (data, context = {}) => {
     check(!auth.initialized(), 'A conta administrativa já existe.', 409);
     return auth.prepareUser(data, 'admin').then((prepared) => database.tx(() => {
@@ -36,11 +49,10 @@ export function createStore({ database, repositories, securityRepository, securi
     };
   };
   // O painel é comum aos atendentes desta loja. A virada do movimento também troca a revisão.
-  let board;
   function orderBoard(since) {
     const day = tick();
     if (!board || board.day !== day) {
-      board = { day, revision: randomUUID(), ...repositories.orders.board(day) };
+      board = { day, revision, ...repositories.orders.board(day) };
     }
     return since === board.revision ? { unchanged: true } : board;
   }
@@ -62,7 +74,7 @@ export function createStore({ database, repositories, securityRepository, securi
       return JSON.parse(prior.result);
     }
     const prepared = action === 'staff' ? auth.prepareUser(data, 'staff') : null;
-    const commit = (credentials) => database.tx(() => {
+    const apply = (credentials) => {
       check(repositories.users.find(user.id)?.active === 1, 'Entre para continuar.', 401);
       if (user.sessionId) {
         user = account.live(user);
@@ -74,7 +86,7 @@ export function createStore({ database, repositories, securityRepository, securi
       const prior = repositories.requests.find(user.id, key);
       if (prior) {
         check(prior.signature === sign, 'Operação já utilizada.', 409);
-        return JSON.parse(prior.result);
+        return { result: JSON.parse(prior.result) };
       }
       const now = clock(),
         day = days.active(now);
@@ -149,9 +161,14 @@ export function createStore({ database, repositories, securityRepository, securi
       if (['refund', 'deleteOrder', 'closeDay'].includes(action)) account.audit('sensitive_' + action, user.id, null, context);
       if (user.sessionId) account.activity(user);
       repositories.requests.save(user.id, key, sign, result);
-      board = undefined;
+      return { result, day: action === 'closeDay' ? repositories.days.current() : day };
+    };
+    const commit = (credentials) => {
+      const { result, day } = database.tx(() => apply(credentials));
+      // Só avisa após o COMMIT. Repetições idempotentes não alteram a revisão.
+      if (day) changed(day);
       return result;
-    });
+    };
     return prepared ? prepared.then(commit) : commit();
   }
   tick();
@@ -161,6 +178,11 @@ export function createStore({ database, repositories, securityRepository, securi
     setup,
     state,
     orderBoard,
+    get revision() { return revision; },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     mutate,
     initialized: auth.initialized,
     login: auth.login,
