@@ -26,6 +26,9 @@ export function createBusinessDay(repository, orders, clock) {
   function report(user, period) {
     admin(user);
     const range = reportPeriod(period, dayKey(new Date(clock())));
+    const size = orders.reportSize(range.from, range.to, 5000);
+    check(Object.values(size).every((count) => count <= 5000),
+      'Este período contém muitos lançamentos. Selecione um intervalo menor.', 400);
     const days = repository.totals(range.from, range.to);
     const finished = orders.closed(range.from, range.to);
     return {

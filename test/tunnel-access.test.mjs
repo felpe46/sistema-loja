@@ -59,6 +59,7 @@ test('Tunnel usa HTTPS público para cookies, origem e CSRF; setup permanece loc
   assert.equal((await raw('/session', 'GET', undefined, browser, { Host: host })).status, 403);
   const session = await raw('/session', 'GET', undefined, browser, proxy);
   assert.equal(session.status, 200);
+  assert.equal(session.headers['x-frame-options'], 'DENY');
   assert.equal(session.headers['strict-transport-security'], 'max-age=31536000');
   assert.ok(session.headers['set-cookie'].every((value) => value.includes('; Secure')));
   assert.equal((await raw('/setup', 'POST', { name: 'Admin', login: 'admin', password,

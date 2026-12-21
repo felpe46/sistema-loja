@@ -25,13 +25,22 @@ test('dois atendentes lançam itens simultaneamente, recebem uma vez e preservam
   assert.equal((await request('/orders?status=closed')).status, 401);
   assert.deepEqual((await json('/orders?status=closed', 'GET', undefined, staff)).map((o) => o.id), [id]);
   assert.equal((await request('/orders?status=deleted', 'GET', undefined, staff)).status, 400);
+  assert.equal((await request('/orders/history?pageSize=101', 'GET', undefined, staff)).status, 400);
+  assert.equal((await request('/orders/history?page=0', 'GET', undefined, staff)).status, 400);
+  assert.equal((await request('/orders/history?q=' + 'a'.repeat(81), 'GET', undefined, staff)).status, 400);
+  assert.equal((await request('/orders/history')).status, 401);
+  const history = await json('/orders/history?q=ana&page=1&pageSize=1', 'GET', undefined, staff);
+  assert.equal(history.total, 1);
+  assert.equal(history.items[0].id, id);
+  assert.equal((await request('/orders?status=open&status=closed', 'GET', undefined, staff)).status, 400);
+  assert.equal((await request('/order?id=1&id=2', 'GET', undefined, staff)).status, 400);
   assert.equal((await request('/reports?period=2026-03', 'GET', undefined, staff)).status, 403);
   const movement = await json('/state', 'GET', undefined, admin);
   assert.equal(movement.user.sessionId, undefined);
   assert.equal(movement.user.mfa_enabled, true);
   assert.deepEqual(await json(`/reports?from=${movement.day}&to=${movement.day}`, 'GET', undefined, admin),
     await json('/reports?period=' + movement.day, 'GET', undefined, admin));
-  const range = await json('/reports?from=2000-01-01&to=' + movement.today, 'GET', undefined, admin);
+  const range = await json('/reports?from=' + movement.today + '&to=' + movement.today, 'GET', undefined, admin);
   assert.equal(range.orders[0].id, id); assert.equal(range.payments.length, 1);
   for (const query of ['period=2099-12-31', 'period=2099-12', 'from=2000-01-01&to=2099-12-31',
     'from=2026-03-31', 'from=2026-03-31&to=2026-03-30', 'period=2026-03&from=2026-03-01&to=2026-03-31'])

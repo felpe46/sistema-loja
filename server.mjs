@@ -89,6 +89,8 @@ async function body(req, access = requestAccess(req)) {
 const handleRequest = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Bloqueia enquadramento também em navegadores que não aplicam frame-ancestors.
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader(
     'Content-Security-Policy',
@@ -102,6 +104,12 @@ const handleRequest = async (req, res) => {
     const access = requestAccess(req);
     check(access.allowed, 'Acesso não autorizado.', 403);
     const url = new URL(req.url, 'http://localhost');
+    // Evita interpretações diferentes de parâmetros repetidos entre camadas.
+    const queryKeys = new Set();
+    for (const key of url.searchParams.keys()) {
+      check(!queryKeys.has(key), 'Parâmetro repetido.', 400);
+      queryKeys.add(key);
+    }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
       const a =
         staticFile(url.pathname === '/' ? '/index.html' : url.pathname) ||

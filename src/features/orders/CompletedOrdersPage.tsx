@@ -1,17 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { shopService } from '../../services/shop';
 import { useResource } from '../../shared/useResource';
 import { BackLink, Empty, PageHeader, ResourceStatus } from '../../shared/ui';
-import { dateLabel, money, normalize } from '../../domain/format';
+import { dateLabel, money } from '../../domain/format';
 
 export function CompletedOrdersPage() {
-  const resource = useResource(shopService.completedOrders, 5000),
-    [query, setQuery] = useState('');
-  const search = normalize(query),
-    orders = resource.data?.filter((order) =>
-      normalize(order.customer).includes(search) || String(order.order_number ?? order.id).includes(search.replace(/^#/, '')),
-    ) ?? [];
+  const [query, setQuery] = useState(''), [page, setPage] = useState(1);
+  const load = useCallback((signal: AbortSignal) => shopService.orderHistory(query, page, signal), [query, page]);
+  const resource = useResource(load, 5000), orders = resource.data?.items ?? [];
   return (
     <>
       <PageHeader title="Pedidos Finalizados" eyebrow="Atendimento">
@@ -24,10 +21,11 @@ export function CompletedOrdersPage() {
               aria-label="Buscar pedido finalizado por nome ou número"
               placeholder="Buscar cliente ou número do pedido"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              maxLength={80}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
             />
           </label>
-          <span className="count" role="status">{orders.length} pedidos finalizados</span>
+          <span className="count" role="status">{resource.data?.total ?? 0} pedidos finalizados</span>
         </div>
         <ResourceStatus loading={resource.loading && !resource.data}
           error={resource.error} retry={resource.refresh} />
@@ -54,6 +52,12 @@ export function CompletedOrdersPage() {
             {query ? 'Tente outro nome ou número.' : 'Os pedidos aparecem aqui após a finalização ou o despacho.'}
           </Empty>
         ) : null}
+        {resource.data && (page > 1 || page * resource.data.pageSize < resource.data.total) ?
+          <nav className="actions padded" aria-label="Páginas de pedidos finalizados">
+            <button type="button" className="btn secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
+            <span>Página {page} de {Math.ceil(resource.data.total / resource.data.pageSize)}</span>
+            <button type="button" className="btn secondary" disabled={page * resource.data.pageSize >= resource.data.total} onClick={() => setPage(page + 1)}>Próxima</button>
+          </nav> : null}
       </section>
     </>
   );

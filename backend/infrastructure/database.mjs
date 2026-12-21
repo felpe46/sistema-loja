@@ -3,6 +3,8 @@ import { purgeOrder } from './order-purge.mjs';
 import { naturalDay } from '../domain/business-day.mjs';
 export function openDatabase(file) {
   const db = new DatabaseSync(file);
+  db.function('search_normalize', { deterministic: true }, (value) => String(value ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim());
   db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA synchronous=FULL;

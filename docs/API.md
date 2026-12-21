@@ -68,7 +68,8 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 | Método e caminho | Corpo | Resposta | Acesso |
 | --- | --- | --- | --- |
 | GET /orders | — | Pedidos abertos | Autenticado |
-| GET /orders?status=closed | — | Pedidos quitados ou despachados, do mais recente para o mais antigo | Autenticado |
+| GET /orders?status=closed | — | Até 50 pedidos quitados ou despachados mais recentes (compatibilidade) | Autenticado |
+| GET /orders/history?q=&page=1&pageSize=50 | — | `{items,total,page,pageSize}`; busca no histórico completo por nome ou número; tamanho máximo 100 | Autenticado |
 | GET /orders?status=dispatched | — | Pedidos despachados no dia de movimento atual (virada às 1h) | Autenticado |
 | GET /orders/:id | — | Detalhes | Abertos e quitados para a equipe. Cancelados para administrador ou participante; excluídos retornam 404 |
 | POST /orders | {customer,items:[{product,price,qty,notes}],order_type?,delivery_payment_method?,delivery_change?} | {id,order_number} | Autenticado |
@@ -103,6 +104,8 @@ A taxa `delivery_fee` é um valor inteiro em centavos, igual a zero para entrega
 O delivery identifica o cadastro pelo telefone com DDD, normalizado para 10 ou 11 dígitos. A consulta retorna o nome e o endereço do último pedido desse telefone para facilitar uma nova entrega. Um novo pedido atualiza esse cadastro após a gravação completa. O aviso de pedidos abertos com o mesmo nome aparece somente para pedidos de retirada.
 
 Funcionários consultam os pedidos quitados ou despachados pela tela **Pedidos Finalizados**, inclusive os atendidos por outros membros da equipe. Na aba **Delivery** da tela de pedidos, os pedidos em preparo aparecem em **Pedidos feitos** e os despachados no dia de movimento atual em uma seção separada logo abaixo. Às 1h, a seção começa vazia; os pedidos anteriores continuam em **Pedidos Finalizados** e nos relatórios. A listagem de **Pedidos Finalizados** não contém pedidos abertos, cancelados ou excluídos. As consultas de detalhes não liberam edição de pedidos quitados, estornos, exclusão nem relatórios para funcionários. O filtro `status` aceita `open`, `closed` e `dispatched`; outros valores retornam 400.
+
+Relatórios aceitam intervalos de até 366 dias e recusam períodos com mais de 5.000 pedidos ou recebimentos relevantes. Reduza o intervalo quando o limite for atingido; os totais retornados nunca são truncados.
 
 Nome do cliente tem até 80 caracteres e observação até 500. Quantidade de inclusão é de 1 a 999, com no máximo 200 itens por requisição. O preço informado deve coincidir com o cadastro ativo. Itens existentes conservam o preço histórico. Observações diferentes geram linhas distintas.
 

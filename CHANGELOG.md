@@ -4,6 +4,8 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
+- Busca de pedidos finalizados no servidor, com páginas e limites de consulta; relatórios grandes solicitam um período menor.
+
 ## 1.0.0 — 2026-12-20
 
 - Pedidos de delivery e retirada, comandas, pagamentos, fechamento do movimento e relatórios.

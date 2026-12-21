@@ -59,6 +59,9 @@ export const shopService = {
   products: (signal?: AbortSignal) => request<Product[]>('/products', { signal }),
   order: (id: number, signal?: AbortSignal) => request<Order>('/orders/' + id, { signal }),
   completedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=closed', { signal }),
+  orderHistory: (query: string, page: number, signal?: AbortSignal) =>
+    request<{ items: OrderSummary[]; total: number; page: number; pageSize: number }>(
+      '/orders/history?' + new URLSearchParams({ q: query, page: String(page), pageSize: '50' }), { signal }),
   dispatchedOrders: (signal?: AbortSignal) => request<OrderSummary[]>('/orders?status=dispatched', { signal }),
   createOrder: (data: unknown) => mutate<{ id: number; order_number?: number }>('POST', '/orders', data),
   updateOrder: (id: number, data: unknown) => mutate<MutationResult>('PATCH', '/orders/' + id, data),

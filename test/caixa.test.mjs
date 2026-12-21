@@ -558,6 +558,27 @@ test('banco anterior recebe números por dia sem alterar pedidos existentes', as
   }
 });
 
+test('histórico busca em todas as páginas e relatórios grandes são recusados antes de carregar', async (t) => {
+  const f = await fixture(t);
+  const insert = f.s.db.prepare("INSERT INTO orders(customer,creator,opened,status,finished,finish_day,order_day,order_number) VALUES(?,?,?,'closed',?,?,?,?)");
+  f.s.db.exec('BEGIN');
+  for (let i = 1; i <= 125; i++)
+    insert.run(i === 1 ? 'José Antigo' : 'Cliente ' + i, f.employee.id, f.now() + i, f.now() + i, '2026-03-31', '2026-03-31', i);
+  f.s.db.exec('COMMIT');
+  const first = f.s.history('', 1, 50), last = f.s.history('', 3, 50);
+  assert.equal(first.total, 125);
+  assert.equal(first.items.length, 50);
+  assert.equal(last.items.length, 25);
+  assert.equal(f.s.history('jose', 1, 50).items[0].customer, 'José Antigo');
+  assert.equal(f.s.history('#1', 1, 50).items.some((order) => order.customer === 'José Antigo'), true);
+  assert.equal(f.s.report(f.admin, '2026-03-31').orders.length, 125);
+  f.s.db.exec('BEGIN');
+  for (let i = 126; i <= 5001; i++) insert.run('Cliente', f.employee.id, f.now() + i, f.now() + i, '2026-03-31', '2026-03-31', i);
+  f.s.db.exec('COMMIT');
+  assert.throws(() => f.s.report(f.admin, '2026-03-31'), /intervalo menor/);
+  assert.throws(() => f.s.report(f.admin, { from: '2000-01-01', to: '2026-03-31' }), /366 dias/);
+});
+
 test('administrador reativa funcionário removido com nova senha e preserva identidade e histórico', async (t) => {
   const f = await fixture(t), id = f.open(), token = f.s.issue(f.employee.id);
   f.pay(f.employee, id, 3000, 3000);

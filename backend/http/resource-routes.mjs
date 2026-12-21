@@ -12,6 +12,15 @@ export async function resourceRoutes({ req, url, user, store, body, json, contex
     childNumber = Number(childId),
     method = req.method;
   if (method === 'GET') {
+    if (resource === 'orders' && idValue === 'history' && parts.length === 2) {
+      const q = url.searchParams.get('q') ?? '';
+      const pageText = url.searchParams.get('page') ?? '1';
+      const sizeText = url.searchParams.get('pageSize') ?? '50';
+      check(q.length <= 80 && /^\d{1,5}$/.test(pageText) && /^\d{1,3}$/.test(sizeText), 'Consulta inválida.');
+      const page = Number(pageText), size = Number(sizeText);
+      check(page >= 1 && page <= 10000 && size >= 1 && size <= 100, 'Página ou tamanho inválido.');
+      json(200, store.history(q.trim(), page, size)); return true;
+    }
     if (resource === 'delivery-settings' && parts.length === 1) {
       json(200, store.deliverySettings(user)); return true;
     }

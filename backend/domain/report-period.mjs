@@ -17,6 +17,8 @@ export function reportPeriod(value, today) {
     check(validDate(from) && validDate(to), 'Informe as datas De e Até válidas.');
     check(from <= to, 'A data Até deve ser igual ou posterior à data De.');
     check(to <= today, 'Não é permitido selecionar datas futuras.');
+    check((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) <= 365 * 86400000,
+      'Selecione um intervalo de até 366 dias.');
     return { period: from === to ? from : `${from}..${to}`, from, to };
   }
   if (validDate(value)) {

@@ -18,7 +18,11 @@ it('mostra o menu do funcionário, busca comandas e abre detalhes apenas para co
     if (url === '/api/session') return json({
       user: { id: 2, name: 'Maria', login: 'maria', role: 'staff' }, setup: false, local: true,
     });
-    if (url === '/api/orders?status=closed') return json(closed);
+    if (url.startsWith('/api/orders/history?')) {
+      const search = new URL(url, 'http://localhost').searchParams.get('q')?.toLowerCase().replace(/^#/, '') ?? '';
+      const items = closed.filter((order) => order.customer.toLowerCase().includes(search) || String(order.id).includes(search));
+      return json({ items, total: items.length, page: 1, pageSize: 50 });
+    }
     if (url === '/api/orders/12') return json({ ...summary,
       lines: [{ id: 1, order_id: 12, product: 1, name: 'X-Tudo', price: 2500, qty: 1, notes: 'Sem cebola' }],
       payments: [{ id: 1, order_id: 12, user_id: 1, day: '2026-12-14', at: 1797291000000,
@@ -35,12 +39,12 @@ it('mostra o menu do funcionário, busca comandas e abre detalhes apenas para co
   const search = screen.getByRole('textbox', { name: 'Buscar pedido finalizado por nome ou número' });
   await screen.findByRole('heading', { name: 'Ana' });
   await user.type(search, 'Bruno');
-  expect(screen.getByRole('heading', { name: 'Bruno' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Bruno' })).toBeVisible();
   expect(screen.queryByRole('heading', { name: 'Ana' })).not.toBeInTheDocument();
   await user.clear(search);
   await user.type(search, '#12');
   expect(screen.queryByRole('heading', { name: 'Bruno' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('heading', { name: 'Ana' }));
+  await user.click(await screen.findByRole('heading', { name: 'Ana' }));
   expect(await screen.findByText('Sem cebola')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Editar X-Tudo' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Retirar X-Tudo' })).not.toBeInTheDocument();
@@ -49,15 +53,31 @@ it('mostra o menu do funcionário, busca comandas e abre detalhes apenas para co
   expect(screen.queryByRole('button', { name: 'Estornar' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('link', { name: 'Voltar' }));
   expect(await screen.findByRole('heading', { name: 'Pedidos Finalizados' })).toBeVisible();
-  expect(fetchMock).toHaveBeenCalledWith('/api/orders?status=closed', expect.anything());
+  expect(fetchMock).toHaveBeenCalledWith('/api/orders/history?q=&page=1&pageSize=50', expect.anything());
 });
 it('permite tentar novamente após falha e informa quando não existem pedidos finalizados', async () => {
   const fetchMock = vi.fn()
     .mockRejectedValueOnce(new TypeError('offline'))
-    .mockResolvedValueOnce(json([]));
+    .mockResolvedValueOnce(json({ items: [], total: 0, page: 1, pageSize: 50 }));
   vi.stubGlobal('fetch', fetchMock);
   render(<MemoryRouter><CompletedOrdersPage /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor');
   await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
   await waitFor(() => expect(screen.getByText('Nenhum pedido finalizado')).toBeVisible());
+});
+
+it('navega entre páginas e busca no histórico completo', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const params = new URL(url, 'http://localhost').searchParams;
+    const query = params.get('q') ?? '', page = Number(params.get('page'));
+    if (query) return json({ items: [{ ...summary, customer: 'Pedido antigo' }], total: 1, page: 1, pageSize: 50 });
+    return json({ items: [{ ...summary, customer: page === 1 ? 'Página inicial' : 'Página seguinte' }], total: 51, page, pageSize: 50 });
+  }));
+  render(<MemoryRouter><CompletedOrdersPage /></MemoryRouter>);
+  expect(await screen.findByRole('heading', { name: 'Página inicial' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Próxima' }));
+  expect(await screen.findByRole('heading', { name: 'Página seguinte' })).toBeVisible();
+  await user.type(screen.getByRole('textbox', { name: 'Buscar pedido finalizado por nome ou número' }), 'antigo');
+  expect(await screen.findByRole('heading', { name: 'Pedido antigo' })).toBeVisible();
 });
