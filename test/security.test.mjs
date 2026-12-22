@@ -197,6 +197,26 @@ test('login HTTP lembra o navegador após sair e volta a pedir o código após r
   assert.equal((await json('/login', 'POST', { login: 'admin', password: newPassword }, admin)).requires_mfa, true);
 });
 
+test('cadastro e reativação dispensam confirmação recente, mas seguem exclusivos do administrador', async (t) => {
+  const f = await fixture(t), enrolled = f.enroll();
+  const admin = () => f.user(enrolled.token);
+  f.advance(300001);
+  const staff = await f.s.mutate(admin(), 'cadastro-sem-confirmacao-0001', 'staff', {
+    name: 'Maria', login: 'maria', password: temporary,
+  });
+  f.s.db.prepare('UPDATE users SET must_change=0 WHERE id=?').run(staff.id);
+  const staffToken = f.s.issue(staff.id, context);
+  assert.throws(() => f.s.mutate(f.user(staffToken), 'cadastro-sem-permissao-001', 'staff', {
+    name: 'Outra', login: 'outra', password: temporary,
+  }), status(403));
+  f.s.db.prepare('UPDATE users SET active=0 WHERE id=?').run(staff.id);
+  const restored = await f.s.mutate(admin(), 'reativar-sem-confirmacao-001', 'staff', {
+    name: 'Maria', login: 'maria', password: temporary, reactivate: true,
+  });
+  assert.equal(restored.id, staff.id);
+  assert.equal(restored.reactivated, true);
+});
+
 test('operações sensíveis pedem identidade recente, renovam token e revogam sessões alheias', async (t) => {
   const f = await fixture(t), enrolled = f.enroll(), otherAdmin = f.s.issue(1, context);
   const staff = await f.s.mutate(f.user(enrolled.token), 'cadastro-seguro-0003', 'staff', { name: 'Maria', login: 'maria', password: temporary, email: 'maria@example.com' });

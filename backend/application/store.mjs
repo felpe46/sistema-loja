@@ -73,7 +73,7 @@ export function createStore({ database, repositories, securityRepository, securi
     if (user.sessionId) {
       user = account.live(user);
       account.access(user);
-      if (['staff', 'removeStaff', 'refund', 'closeDay'].includes(action)) account.recent(user);
+      if (['removeStaff', 'refund', 'closeDay'].includes(action)) account.recent(user);
     }
     if (action === 'staff') admin(user);
     const prior = repositories.requests.find(user.id, key);
@@ -84,7 +84,7 @@ export function createStore({ database, repositories, securityRepository, securi
       if (user.sessionId) {
         user = account.live(user);
         account.access(user);
-        if (['staff', 'removeStaff', 'refund', 'closeDay'].includes(action))
+        if (['removeStaff', 'refund', 'closeDay'].includes(action))
           account.recent(user);
       }
       const sign = security.digest(JSON.stringify([action, data]));

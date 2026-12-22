@@ -39,7 +39,7 @@ export function sendWindowsReceipt(job, queue, width) {
   const payload = JSON.stringify({ queue, width, document: 'Comanda Salão ' + job.id, rows: receiptRows(job) });
   return new Promise((resolve) => {
     const child = execFile('powershell.exe', [
-      '-NoLogo', '-NoProfile', '-NonInteractive', '-File', helper,
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper,
     ], { windowsHide: true, timeout: 40000 }, (error) => {
       if (!error) resolve({ status: 'sent' });
       else if (error.code === 20) resolve({ status: 'retry', error: 'Térmica indisponível. Confira a fila do Windows.' });

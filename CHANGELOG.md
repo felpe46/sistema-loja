@@ -4,6 +4,11 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
+## 1.4.1 — 2026-12-21
+
+- Cadastro e reativação de funcionários sem confirmação adicional de identidade para o administrador autenticado.
+- Correção da execução do script de impressão térmica no Windows.
+
 ## 1.4.0 — 2026-12-21
 
 - Agente Windows para imprimir comandas do Salão no computador da loja, com credencial própria, fila persistente, confirmação e instalação automatizada.
