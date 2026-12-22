@@ -3,6 +3,7 @@ dados-dev/
 node_modules/
 *.sqlite*
 dist/
+/ComandaPrintAgent.zip
 .env
 .env.*
 !.env.example

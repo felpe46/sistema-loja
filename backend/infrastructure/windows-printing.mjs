@@ -35,7 +35,7 @@ export function receiptRows(job) {
   return rows;
 }
 
-function send(job, queue, width) {
+export function sendWindowsReceipt(job, queue, width) {
   const payload = JSON.stringify({ queue, width, document: 'Comanda Salão ' + job.id, rows: receiptRows(job) });
   return new Promise((resolve) => {
     const child = execFile('powershell.exe', [
@@ -57,7 +57,7 @@ export function startWindowsPrinting(jobs, {
   width = Number(process.env.COMANDA_THERMAL_WIDTH_MM ?? 80),
   platform = process.platform,
   disabled = process.env.COMANDA_DEV === '1',
-  adapter = send,
+  adapter = sendWindowsReceipt,
 } = {}) {
   const configured = !disabled && platform === 'win32' && !!queue && [58, 80].includes(width);
   jobs.configure(configured);

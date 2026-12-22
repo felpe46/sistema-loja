@@ -16,15 +16,20 @@ const kinds: Record<PrintJob['kind'], string> = {
 
 export function PrintPending() {
   const { data } = useResource(shopService.printPending, 5000);
-  if (!data?.orders.length) return null;
-  return <details className="padded print-pending">
+  if (!data) return null;
+  return <>
+    <p className={data.configured ? 'padded muted' : 'notice'}>
+      {data.configured ? 'Envio automático de comandas ativo.'
+        : 'Impressão automática indisponível. As comandas ficarão na fila.'}
+    </p>
+    {data.orders.length ? <details className="padded print-pending">
     <summary>{data.orders.length} {data.orders.length === 1 ? 'pedido com impressão pendente' : 'pedidos com impressão pendente'}</summary>
-    {!data.configured ? <p>Aguardando a configuração da térmica da loja.</p> : null}
     {data.orders.map((order) => <Link className="report-row" key={order.id} to={'/pedidos/' + order.id}>
       <strong>#{order.order_number} · {order.customer}</strong>
       <span>{order.pending} {order.pending === 1 ? 'comanda' : 'comandas'}</span>
     </Link>)}
-  </details>;
+    </details> : null}
+  </>;
 }
 
 export function PrintJobs({ orderId }: { orderId: number }) {
@@ -56,7 +61,7 @@ export function PrintJobs({ orderId }: { orderId: number }) {
   return <section className="box padded print-jobs" aria-label="Impressão de comandas">
     <h2>Comandas</h2>
     <ResourceStatus loading={resource.loading && !resource.data} error={resource.error} retry={resource.refresh} />
-    {resource.data && !resource.data.configured ? <p className="notice">Aguardando a configuração da térmica da loja.</p> : null}
+    {resource.data && !resource.data.configured ? <p className="notice">Aguardando a conexão da impressão na loja.</p> : null}
     {resource.data && !jobs.length ? <p>Não há comandas na fila para este pedido.</p> : null}
     {(expanded ? jobs : jobs.slice(0, 3)).map((job) => <div className="line print-job" key={job.id}>
       <div className="grow">

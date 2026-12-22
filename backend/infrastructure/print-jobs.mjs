@@ -1,19 +1,31 @@
 export function createPrintJobs({ get, all, run, tx }) {
-  let configured = false;
+  let localConfigured = false;
+  let agentSeen = 0;
+  const configured = () => localConfigured || (agentSeen > 0 && Date.now() - agentSeen < 60000);
   const insert = (orderId, actor, now, kind, payload, originalId = null) => Number(run(
     'INSERT INTO print_jobs(order_id,actor,created,kind,payload,original_id) VALUES(?,?,?,?,?,?)',
     orderId, actor, now, kind, payload, originalId,
   ).lastInsertRowid);
+  const finish = (job, outcome, now) => {
+    let { status, error = null } = outcome;
+    const retry = status === 'retry';
+    if (retry) status = 'queued';
+    return run(`UPDATE print_jobs SET status=?,error=?,next_attempt=?
+      WHERE id=? AND status='sending' AND next_attempt=? AND destination=?`,
+    status, error, retry ? now + 5000 * 2 ** Math.min(job.attempts - 1, 4) : 0,
+    job.id, job.lease, job.destination).changes > 0;
+  };
   return {
-    configure: (ready) => { configured = ready; },
+    configure: (ready) => { localConfigured = ready; },
+    heartbeat: () => { agentSeen = Date.now(); },
     exists: (id) => !!get('SELECT 1 FROM print_jobs WHERE id=?', id),
     list: (orderId) => ({
-      configured,
+      configured: configured(),
       jobs: all(`SELECT id,kind,created,status,error FROM print_jobs
         WHERE order_id=? ORDER BY id DESC`, orderId),
     }),
     pending: () => ({
-      configured,
+      configured: configured(),
       orders: all(`SELECT o.id,o.customer,o.order_number,COUNT(*) AS pending
         FROM print_jobs p JOIN orders o ON o.id=p.order_id
         WHERE p.resolved=0 AND p.status IN ('queued','sending','failed','uncertain')
@@ -63,16 +75,16 @@ export function createPrintJobs({ get, all, run, tx }) {
         const lease = now + 120000;
         run(`UPDATE print_jobs SET status='sending', attempts=attempts+1,
           next_attempt=?,destination=?,error=NULL WHERE id=?`, lease, destination, job.id);
-        return { ...job, attempts: job.attempts + 1, lease };
+        return { ...job, destination, attempts: job.attempts + 1, lease };
       });
     },
-    finish(job, outcome, now) {
-      let { status, error = null } = outcome;
-      const retry = status === 'retry';
-      if (retry) status = 'queued';
-      run(`UPDATE print_jobs SET status=?,error=?,next_attempt=?
-        WHERE id=? AND status='sending' AND next_attempt=?`,
-      status, error, retry ? now + 5000 * 2 ** Math.min(job.attempts - 1, 4) : 0, job.id, job.lease);
+    finish,
+    finishRemote(id, lease, outcome, now, destination) {
+      return tx(() => {
+        const job = get('SELECT id,attempts,next_attempt AS lease,destination,status FROM print_jobs WHERE id=?', id);
+        return !!job && job.status === 'sending' && job.lease === lease &&
+          job.destination === destination && finish(job, outcome, now);
+      });
     },
   };
 }

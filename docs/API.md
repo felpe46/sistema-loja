@@ -77,6 +77,9 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 | GET /orders/print-pending | — | {configured,orders:[{id,customer,order_number,pending}]} com até 30 pedidos recentes com pendências | Autenticado |
 | GET /orders/:id/print-jobs | — | {configured,jobs:[{id,kind,created,status,error}]} | Equipe com acesso ao pedido do Salão |
 | POST /orders/:id/print-jobs/:job/reprint | {} | {id,print_job} | Equipe com acesso ao pedido do Salão |
+| POST /print-agent/heartbeat | {} | {connected:true} | Token exclusivo do agente no cabeçalho `Authorization: Bearer ...` |
+| POST /print-agent/claim | {} | {job:null} ou {job:{id,lease,kind,payload}} | Token exclusivo do agente |
+| POST /print-agent/result | {id,lease,status,error?} | {accepted:true} | Token exclusivo do agente; reserva vencida retorna 409 |
 | GET /orders/:id/dispatch | — | {message,whatsapp_url} para confirmação | Autenticado |
 | POST /orders/:id/dispatch | {version} | {id,order_number,status,message,whatsapp_url} | Autenticado; `message` de versões antigas recebe 409 |
 | GET /delivery-settings | — | {dispatch_message} | Administrador |
@@ -99,6 +102,8 @@ Produto contém `id,name,category,price`. Nome tem até 80 caracteres, categoria
 Pedido contém `id,customer,order_type,creator,creator_name,opened,status,finished,finish_day,version,total,paid,balance,delivery_payment_method,delivery_change`. Detalhes acrescentam `lines,payments,changes`. Linhas contêm `id,order_id,product,name,price,qty,notes`. Status persistidos são `open`, `closed` e `cancelled`; a exclusão responde `deleted` e remove o registro.
 
 Para Salão, envie `order_type: "salao"`, `customer` e `items`. Criação e acréscimos retornam `print_job` e enfileiram a comanda na mesma transação do pedido. Em acréscimos, envie o `opened` que consta no detalhe para validar a identidade da comanda. Um acréscimo em pedido quitado preserva os recebimentos e reabre o saldo. Os estados de impressão são `queued`, `sending`, `sent`, `failed` e `uncertain`. O estado `sent` indica envio ao Windows.
+
+O agente usa uma credencial hexadecimal de 32 bytes em `COMANDA_PRINT_AGENT_TOKEN`, separada de sessões de funcionários. As três rotas do agente aceitam somente POST JSON sobre HTTPS público ou loopback, não usam cookie nem CSRF e não permitem consultar outros dados da loja. O servidor entrega uma única comanda reservada por vez; o agente confirma `sent`, `retry`, `failed` ou `uncertain` com o mesmo `lease`. A confirmação repetida ou vencida retorna 409. Quando o agente não envia sinais por 60 segundos, `configured` volta a `false`. Veja [PRINT-AGENT.md](PRINT-AGENT.md).
 
 Pedidos para retirada usam `order_type: "local"` ou omitem o tipo. Para delivery, envie `order_type: "delivery"`, `delivery_phone`, `neighborhood_id`, `delivery_address`, `delivery_number` e `delivery_payment_method` (`Dinheiro`, `Pix` ou `Cartão`); `delivery_complement` é opcional. O servidor recusa delivery sem forma de pagamento válida. A escolha representa a forma combinada para pagar e aparece na comanda; ela não registra recebimento no caixa. Pedidos antigos sem escolha continuam acessíveis e mostram “Não informado” na comanda. O servidor salva o nome do bairro e o endereço informado no pedido, preservando-os após alterações no cadastro. Também aceita `street_id` de uma rua cadastrada no bairro quando `delivery_address` não é informado.
 

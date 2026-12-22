@@ -95,6 +95,8 @@ O histórico das versões fica em [CHANGELOG.md](CHANGELOG.md). O processo de la
 
 ### Ativar a impressão automática do Salão no Windows
 
+Quando o servidor fica fora da loja e a térmica está no computador do delivery, use o [agente de impressão](docs/PRINT-AGENT.md). Ele busca as comandas pela conexão HTTPS do site e imprime na fila do Windows da loja. A configuração abaixo serve para uma térmica conectada ao próprio servidor.
+
 1. Instale a única térmica da loja no computador que executa o servidor. Em PowerShell, consulte o nome exato com `Get-Printer | Select-Object Name, DriverName, PortName`. Nas preferências do driver, configure o rolo e o corte conforme o equipamento.
 2. No arquivo protegido `C:\ProgramData\ComandaLoja\comanda-loja.env`, configure a fila validada e a largura do rolo, em milímetros. O exemplo usa largura de 80 mm.
 

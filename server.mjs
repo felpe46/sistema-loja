@@ -8,6 +8,7 @@ import { listenerOptions } from './backend/infrastructure/listener.mjs';
 import { readTlsContext } from './backend/infrastructure/tls-context.mjs';
 import { hostname } from './backend/domain/hostname.mjs';
 import { resourceRoutes, reportQuery } from './backend/http/resource-routes.mjs';
+import { printAgentRoutes } from './backend/http/print-agent-routes.mjs';
 import { requestAccess } from './backend/http/request-access.mjs';
 import http from 'node:http';
 import https from 'node:https';
@@ -30,6 +31,9 @@ const data = path.resolve(process.env.COMANDA_DATA ||
   (process.platform === 'win32' && existsSync(path.join(windowsData, 'comanda.sqlite')) ? windowsData : path.join(root, 'dados')));
 mkdirSync(data, { recursive: true });
 const store = openStore(path.join(data, 'comanda.sqlite'));
+const printAgentSecret = process.env.COMANDA_PRINT_AGENT_TOKEN?.trim() || '';
+check(!printAgentSecret || /^[a-f0-9]{64}$/i.test(printAgentSecret),
+  'COMANDA_PRINT_AGENT_TOKEN deve conter 64 caracteres hexadecimais.');
 const orderEvents = createOrderEvents(store);
 const port = Number(process.env.PORT || 3180);
 const tunnelHost = process.env.COMANDA_TUNNEL_HOST ? hostname(process.env.COMANDA_TUNNEL_HOST) : '';
@@ -131,6 +135,8 @@ const handleRequest = async (req, res) => {
     }
     const local = access.local;
     check(access.secure || local, 'Use o endereço HTTPS da loja para acessar pelo celular.', 426);
+    if (await printAgentRoutes({ req, url, jobs: store.printing, secret: printAgentSecret,
+      body: (request) => body(request, access), json })) return;
     const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map((part) => {
       const index = part.indexOf('='); return [part.slice(0, index).trim(), part.slice(index + 1)];
     }));
@@ -315,7 +321,9 @@ const maintenance = setInterval(() => {
 }, 15000);
 const listener = listenerOptions(port, bind);
 if (listener.fd) check(tlsKey, 'O socket de produção exige certificado HTTPS.');
-const stopPrinting = startWindowsPrinting(store.printing);
+const stopPrinting = startWindowsPrinting(store.printing, {
+  disabled: process.env.COMANDA_DEV === '1' || !!printAgentSecret,
+});
 server.listen(listener, () => console.log('Comanda disponível na porta ' + server.address().port));
 function stop() {
   stopPrinting();
