@@ -4,6 +4,8 @@ As alterações de cada lançamento ficam registradas aqui. Mudanças ainda não
 
 ## Não lançado
 
+## 1.4.0 — 2026-12-21
+
 - Agente Windows para imprimir comandas do Salão no computador da loja, com credencial própria, fila persistente, confirmação e instalação automatizada.
 
 ## 1.3.0 — 2026-12-21

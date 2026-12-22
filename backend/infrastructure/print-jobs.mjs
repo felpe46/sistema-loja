@@ -82,7 +82,7 @@ export function createPrintJobs({ get, all, run, tx }) {
     finishRemote(id, lease, outcome, now, destination) {
       return tx(() => {
         const job = get('SELECT id,attempts,next_attempt AS lease,destination,status FROM print_jobs WHERE id=?', id);
-        return !!job && job.status === 'sending' && job.lease === lease &&
+        return !!job && job.status === 'sending' && job.lease === lease && lease > now &&
           job.destination === destination && finish(job, outcome, now);
       });
     },

@@ -68,6 +68,7 @@ test('reserva expirada ou confirmação repetida não duplica uma comanda', asyn
   const db = openDatabase(path.join(fixture.data, 'comanda.sqlite'));
   fixture.trackDb(db.db);
   const jobs = createPrintJobs(db);
+  assert.equal(jobs.finishRemote(first.id, first.lease, { status: 'sent' }, first.lease, 'agente-da-loja'), false);
   assert.equal(jobs.claim(first.lease + 1, 'agente-da-loja'), null);
   assert.equal((await fixture.request('/print-agent/result', 'POST', {
     id: first.id, lease: first.lease, status: 'sent',
